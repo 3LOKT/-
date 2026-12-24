@@ -1,6 +1,9 @@
 import 'dotenv/config';
+import dns from 'node:dns';
 import crypto from 'node:crypto';
 import path from 'node:path';
+
+dns.setDefaultResultOrder('ipv4first');
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import {

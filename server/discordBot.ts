@@ -163,6 +163,7 @@ async function fetchDiscordApplicationIntents(
   try {
     const res = await fetch('https://discord.com/api/v10/applications/@me', {
       headers: { Authorization: `Bot ${token.trim()}` },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { flags?: number };
@@ -3581,10 +3582,25 @@ export async function startDiscordBot(): Promise<void> {
         : allTiers;
 
     for (const tier of intentTiers) {
-      const client = new Client({ intents: tier.intents });
+      const client = new Client({
+        intents: tier.intents,
+        rest: {
+          timeout: 12_000,
+          rejectOnRateLimit: (data) => data.global || data.timeToReset > 15_000,
+        },
+      });
+      client.on('error', (err) => {
+        console.error('Discord client error:', err.message);
+      });
       attachBotHandlers(client);
       try {
-        await client.login(token.trim());
+        console.log('Connecting Discord bot...');
+        await Promise.race([
+          client.login(token.trim()),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Discord login timed out after 20s (possible host IP rate-limit)')), 20_000),
+          ),
+        ]);
         globalBotState.__discordBotClient = client;
         globalBotState.__discordBotError = tier.warning;
 
@@ -3609,7 +3625,7 @@ export async function startDiscordBot(): Promise<void> {
         }
         globalBotState.__discordBotError = msg;
         globalBotState.__discordBotClient = null;
-        console.error('Discord bot login failed:', err);
+        console.error('Discord bot login failed:', msg);
         return;
       }
     }

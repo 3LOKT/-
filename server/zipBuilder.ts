@@ -10,6 +10,7 @@ const ALLOWED_ROOT_FILES = [
   'vite.config.ts',
   'tsconfig.json',
   'render.yaml',
+  '.npmrc',
   '.github/workflows/keep-alive.yml',
   '.env.example',
   'metadata.json',
