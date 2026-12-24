@@ -5,6 +5,7 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   Client,
   GatewayIntentBits,
   Guild,
@@ -60,18 +61,12 @@ import {
   findPrivateRoleByOwner,
   getOrCreateGuildConfig,
   getStore,
-  hasMeaningfulGuildData,
   persistStore,
-  setStorePersistListener,
   upsertPrivateRole,
   type GuildConfig,
   type PrivateRoleRecord,
   type RoleMemberInfo,
 } from './store.ts';
-import {
-  restoreGuildFromDiscordBackup,
-  scheduleGuildBackupSync,
-} from './discordBackup.ts';
 import {
   extractDurationFromPrefixArgs,
   parseRoleDuration,
@@ -1033,7 +1028,6 @@ async function replyWithMembersCard(
 }
 
 export async function stopDiscordBot(preserveError = false): Promise<void> {
-  setStorePersistListener(null);
   if (globalBotState.__discordIntentWatcher) {
     clearInterval(globalBotState.__discordIntentWatcher);
     globalBotState.__discordIntentWatcher = null;
@@ -1094,23 +1088,21 @@ function attachBotHandlers(client: Client): void {
       }).catch(() => null);
     }
     for (const guild of client.guilds.cache.values()) {
-      await restoreGuildFromDiscordBackup(guild);
+      for (const ch of guild.channels.cache.values()) {
+        if (
+          ch.type === ChannelType.GuildText &&
+          ch.name === 'velor-sync-db' &&
+          typeof ch.topic === 'string' &&
+          ch.topic.includes('VELOR_SYNC_V1')
+        ) {
+          await ch.delete('VELOR ROLE — إزالة قناة النسخة الاحتياطية بناءً على طلب المالك').catch(() => null);
+        }
+      }
       await autoRecoverGuildPrivateRoles(guild);
       await cleanupOrphanedVoiceRooms(guild).catch(() => null);
     }
     await sweepExpiredPrivateRoles(client);
     startVoicePanelAutoResendLoop(client);
-    setStorePersistListener((store) => {
-      for (const gid of Object.keys(store.guilds)) {
-        scheduleGuildBackupSync(gid, client);
-      }
-    });
-    for (const guild of client.guilds.cache.values()) {
-      const cfg = getOrCreateGuildConfig(guild.id);
-      if (hasMeaningfulGuildData(cfg)) {
-        scheduleGuildBackupSync(guild.id, client);
-      }
-    }
     try {
       await registerSlashCommands(client);
     } catch (err) {

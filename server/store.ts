@@ -134,14 +134,7 @@ function ensureStoreLoaded(): StoreSchema {
   return memoryStore;
 }
 
-type StorePersistListener = (store: StoreSchema) => void;
-let storePersistListener: StorePersistListener | null = null;
-
-export function setStorePersistListener(listener: StorePersistListener | null): void {
-  storePersistListener = listener;
-}
-
-export function persistStore(options?: { skipSync?: boolean }): void {
+export function persistStore(): void {
   if (!memoryStore) return;
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -153,57 +146,6 @@ export function persistStore(options?: { skipSync?: boolean }): void {
   } catch (err) {
     console.error('Failed to persist roles store:', err);
   }
-  if (!options?.skipSync && storePersistListener) {
-    try {
-      storePersistListener(memoryStore);
-    } catch {
-      // Ignore sync listener errors
-    }
-  }
-}
-
-export function hasMeaningfulGuildData(cfg: GuildConfig): boolean {
-  return (
-    Object.keys(cfg.privateRoles || {}).length > 0 ||
-    Boolean(cfg.granterRoleId) ||
-    Boolean(cfg.voiceConfig?.hubChannelId) ||
-    Boolean(cfg.voiceConfig?.enabled) ||
-    Object.keys(cfg.activeVoiceRooms || {}).length > 0 ||
-    (cfg.blockedNameWords?.length ?? 0) > 0 ||
-    (cfg.transferAllowedUserIds?.length ?? 0) > 0 ||
-    (cfg.transferAllowedRoleIds?.length ?? 0) > 0 ||
-    (Boolean(cfg.commandPrefix) && cfg.commandPrefix !== '!رولي')
-  );
-}
-
-export function restoreGuildConfigFromBackup(guildId: string, backup: GuildConfig): boolean {
-  if (!backup || backup.guildId !== guildId) return false;
-  const store = ensureStoreLoaded();
-  const current = store.guilds[guildId];
-  store.guilds[guildId] = {
-    guildId,
-    guildName: backup.guildName || current?.guildName || guildId,
-    guildIconUrl: backup.guildIconUrl ?? current?.guildIconUrl ?? null,
-    granterRoleId: backup.granterRoleId ?? null,
-    granterRoleName: backup.granterRoleName ?? null,
-    commandPrefix: backup.commandPrefix || '!رولي',
-    supportsDualColor: Boolean(backup.supportsDualColor),
-    blockedNameWords: Array.isArray(backup.blockedNameWords) ? backup.blockedNameWords : [],
-    transferAllowedUserIds: Array.isArray(backup.transferAllowedUserIds) ? backup.transferAllowedUserIds : [],
-    transferAllowedRoleIds: Array.isArray(backup.transferAllowedRoleIds) ? backup.transferAllowedRoleIds : [],
-    voiceConfig: {
-      ...createDefaultVoiceConfig(),
-      ...(backup.voiceConfig || {}),
-    },
-    activeVoiceRooms: backup.activeVoiceRooms && typeof backup.activeVoiceRooms === 'object'
-      ? backup.activeVoiceRooms
-      : {},
-    privateRoles: backup.privateRoles && typeof backup.privateRoles === 'object'
-      ? backup.privateRoles
-      : {},
-  };
-  persistStore({ skipSync: true });
-  return true;
 }
 
 export function getStore(): StoreSchema {

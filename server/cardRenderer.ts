@@ -1924,7 +1924,7 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillStyle = '#94A3B8';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('تُجدَّد كل دقيقتين تلقائياً', padX + 99, 95);
+  ctx.fillText('تُجدَّد كل دقيقة تلقائياً', padX + 99, 95);
   ctx.restore();
 
   // Header right: Double-ring Owner Avatar + Room Name + Owner Line + Live Status Pills
@@ -2348,7 +2348,7 @@ export async function renderTempVoiceRoomCardPng(
   ctx.font = '500 15px "TajawalMedium", "Tajawal", sans-serif';
   ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
   ctx.fillText(
-    `${guildLabel}VELOR ROLE · يُحذف الروم عند خروج الجميع · تُعاد اللوحة أسفل الشات تلقائياً كل دقيقتين`,
+    `${guildLabel}VELOR ROLE · يُحذف الروم عند خروج الجميع · تُعاد اللوحة أسفل الشات تلقائياً كل دقيقة`,
     W / 2,
     H - 26,
   );

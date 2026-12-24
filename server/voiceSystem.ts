@@ -40,7 +40,7 @@ export type NameValidatorFn = (name: string) => { valid: boolean; error?: string
 
 export const VOICE_PANEL_BUTTON_PREFIX = 'vc_';
 
-const PANEL_RESEND_INTERVAL_MS = 2 * 60 * 1000;
+const PANEL_RESEND_INTERVAL_MS = 60 * 1000;
 let lastPeriodicRefreshMs = 0;
 let autoResendInterval: NodeJS.Timeout | null = null;
 
@@ -282,7 +282,7 @@ export async function refreshTempVoiceRoomPanel(
   const attachment = await buildLiveRoomCardAttachment(guild, voiceChannel, room);
   const rows = buildVoiceControlPanelRows(room);
 
-  // When resend=true (every 2 minutes automatically), delete old control message and post fresh at bottom!
+  // When resend=true (every 1 minute automatically), delete old control message and post fresh at bottom!
   if (options?.resend) {
     if (room.panelMessageId) {
       const oldMsg = await voiceChannel.messages.fetch(room.panelMessageId).catch(() => null);
@@ -346,8 +346,8 @@ export async function refreshTempVoiceRoomPanel(
 export async function refreshAllActiveVoiceRoomPanels(client: Client): Promise<void> {
   if (!client.isReady()) return;
   const now = Date.now();
-  // Check every 15s; delete & resend fresh control card at the bottom of each active room every 2 minutes!
-  if (now - lastPeriodicRefreshMs < 15_000) return;
+  // Check every 8s; delete & resend fresh control card at the bottom of each active room every 1 minute!
+  if (now - lastPeriodicRefreshMs < 8_000) return;
   lastPeriodicRefreshMs = now;
 
   const store = getStore();
@@ -389,7 +389,7 @@ export function startVoicePanelAutoResendLoop(client: Client): void {
       return;
     }
     void refreshAllActiveVoiceRoomPanels(client);
-  }, 20_000);
+  }, 10_000);
   autoResendInterval.unref?.();
 }
 
