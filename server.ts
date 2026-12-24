@@ -1489,9 +1489,11 @@ function renderBotOnlyStatusHtml(): string {
   const statusLabel = !status.configured
     ? 'التوكن غير مضاف'
     : status.connected
-      ? 'متصل ويعمل الآن'
-      : 'جاري الاتصال بديسكورد';
-  const statusBg = !status.configured
+      ? 'البوت متصل ويعمل الآن'
+      : status.loginStage === 'failed'
+        ? 'البوت غير متصل — تعثر الاتصال'
+        : 'البوت غير متصل — جاري المحاولة';
+  const statusBg = !status.configured || status.loginStage === 'failed'
     ? '#7f1d1d'
     : status.connected
       ? '#065f46'
@@ -1499,8 +1501,11 @@ function renderBotOnlyStatusHtml(): string {
   const botDisplay = status.botUsername
     ? escapeHtml(status.botUsername)
     : 'غير متصل بعد';
+  const debugBlock = !status.connected && (status.lastWsDebug || status.nextRetryInSeconds > 0)
+    ? `<div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:#171a26;color:#cbd5e1;font-size:12px;line-height:1.7;"><div>مرحلة الاتصال: <strong>${escapeHtml(status.loginStage)}</strong>${status.nextRetryInSeconds > 0 ? ` · إعادة المحاولة بعد ${status.nextRetryInSeconds} ثانية` : ''}</div>${status.lastWsDebug ? `<div style="margin-top:4px;color:#94a3b8;direction:ltr;text-align:left;word-break:break-word;">${escapeHtml(status.lastWsDebug)}</div>` : ''}</div>`
+    : '';
   const errorBlock = status.lastError
-    ? `<div style="margin-top:16px;padding:14px 16px;border-radius:12px;background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;line-height:1.7;"><strong>آخر رسالة من البوت:</strong><br/>${escapeHtml(status.lastError)}</div>`
+    ? `<div style="margin-top:14px;padding:14px 16px;border-radius:12px;background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;line-height:1.7;"><strong>آخر رسالة من البوت:</strong><br/>${escapeHtml(status.lastError)}</div>`
     : '';
 
   return `<!doctype html>
@@ -1536,6 +1541,7 @@ function renderBotOnlyStatusHtml(): string {
         <div style="margin-top:4px;font-weight:600;color:#fff;">${formatUptimeArabic(process.uptime())}</div>
       </div>
     </div>
+    ${debugBlock}
     ${errorBlock}
     <div style="margin-top:16px;padding-top:12px;border-top:1px solid #232738;font-size:12px;color:#9ca3af;display:flex;justify-content:space-between;">
       <span>نبض Keep-Alive: ${keepAlive.pulseCount}</span>
@@ -1566,6 +1572,9 @@ app.all('/api/health', (req, res) => {
     guildCount: status.guildCount,
     messageContentIntent: status.intents.messageContent,
     guildMembersIntent: status.intents.guildMembers,
+    loginStage: status.loginStage,
+    lastWsDebug: status.lastWsDebug,
+    nextRetryInSeconds: status.nextRetryInSeconds,
     lastError: status.lastError,
     keepAlive: getKeepAliveStatus(),
   });

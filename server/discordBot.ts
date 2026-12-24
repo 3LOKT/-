@@ -80,6 +80,9 @@ export interface BotRuntimeStatus {
   botAvatarUrl: string | null;
   guildCount: number;
   lastError: string | null;
+  loginStage: string;
+  lastWsDebug: string | null;
+  nextRetryInSeconds: number;
   intents: {
     messageContent: boolean;
     guildMembers: boolean;
@@ -89,6 +92,10 @@ export interface BotRuntimeStatus {
 const globalBotState = globalThis as typeof globalThis & {
   __discordBotClient?: Client | null;
   __discordBotError?: string | null;
+  __discordLoginStage?: string;
+  __discordLastWsDebug?: string | null;
+  __discordNextRetryAt?: number;
+  __discordConsecutiveFailures?: number;
   __discordBotMessageRefs?: Map<string, { channelId: string; messageId: string }>;
   __discordBotIntents?: { messageContent: boolean; guildMembers: boolean };
   __discordIntentWatcher?: ReturnType<typeof setInterval> | null;
@@ -142,6 +149,8 @@ export function getBotStatus(): BotRuntimeStatus {
   const token = getEffectiveBotCredentials().botToken;
   const client = globalBotState.__discordBotClient;
   const user = client?.user;
+  const nextRetryAt = globalBotState.__discordNextRetryAt ?? 0;
+  const nextRetryInSeconds = nextRetryAt > Date.now() ? Math.ceil((nextRetryAt - Date.now()) / 1000) : 0;
   return {
     configured: Boolean(token && token.trim().length > 10),
     connected: Boolean(client && client.isReady() && user),
@@ -150,6 +159,9 @@ export function getBotStatus(): BotRuntimeStatus {
     botAvatarUrl: user ? user.displayAvatarURL({ size: 128 }) : null,
     guildCount: client?.guilds.cache.size ?? 0,
     lastError: globalBotState.__discordBotError ?? null,
+    loginStage: globalBotState.__discordLoginStage ?? 'idle',
+    lastWsDebug: globalBotState.__discordLastWsDebug ?? null,
+    nextRetryInSeconds,
     intents: globalBotState.__discordBotIntents ?? {
       messageContent: false,
       guildMembers: false,
@@ -178,6 +190,68 @@ async function fetchDiscordApplicationIntents(
     const msg = err instanceof Error ? err.message : String(err);
     console.warn(`Discord REST /applications/@me check failed: ${msg}`);
     return null;
+  }
+}
+
+interface GatewayPreflightResult {
+  ok: boolean;
+  status?: number;
+  retryAfterMs?: number;
+  errorMessage?: string;
+}
+
+async function fetchDiscordGatewayPreflight(token: string): Promise<GatewayPreflightResult> {
+  try {
+    const res = await fetch('https://discord.com/api/v10/gateway/bot', {
+      headers: { Authorization: `Bot ${token.trim()}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        status: 401,
+        retryAfterMs: 300_000,
+        errorMessage:
+          'التوكن مرفوض من ديسكورد (401 Unauthorized) — أنشئ Reset Token جديد من Discord Developer Portal وضعه في DISCORD_BOT_TOKEN.',
+      };
+    }
+    if (res.status === 429 || res.status === 403) {
+      const retryHeader = Number(res.headers.get('retry-after') || '0');
+      const retryMs = Number.isFinite(retryHeader) && retryHeader > 0
+        ? Math.min(Math.ceil(retryHeader * 1000), 600_000)
+        : 120_000;
+      console.warn(`Discord /gateway/bot blocked with HTTP ${res.status} (retry-after: ${Math.round(retryMs / 1000)}s)`);
+      return {
+        ok: false,
+        status: res.status,
+        retryAfterMs: retryMs,
+        errorMessage: `حظر أو تقييد مؤقت من ديسكورد/Cloudflare على آي بي الاستضافة (HTTP ${res.status}، إعادة المحاولة بعد ${Math.round(retryMs / 1000)}ث).`,
+      };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        retryAfterMs: 60_000,
+        errorMessage: `استجابة غير متوقعة من بوابة ديسكورد /gateway/bot (HTTP ${res.status}).`,
+      };
+    }
+    const data = (await res.json()) as {
+      url?: string;
+      session_start_limit?: { remaining?: number; total?: number; reset_after?: number };
+    };
+    const remaining = data.session_start_limit?.remaining ?? '?';
+    const total = data.session_start_limit?.total ?? '?';
+    console.log(`Discord gateway preflight OK (sessions remaining: ${remaining}/${total}, url: ${data.url ?? 'wss'})`);
+    return { ok: true, status: 200 };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`Discord /gateway/bot preflight failed: ${msg}`);
+    return {
+      ok: false,
+      retryAfterMs: 60_000,
+      errorMessage: `تعذر الوصول إلى بوابة ديسكورد (/gateway/bot): ${msg}`,
+    };
   }
 }
 
@@ -949,7 +1023,7 @@ async function replyWithMembersCard(
   });
 }
 
-export async function stopDiscordBot(): Promise<void> {
+export async function stopDiscordBot(preserveError = false): Promise<void> {
   if (globalBotState.__discordIntentWatcher) {
     clearInterval(globalBotState.__discordIntentWatcher);
     globalBotState.__discordIntentWatcher = null;
@@ -962,7 +1036,9 @@ export async function stopDiscordBot(): Promise<void> {
     }
     globalBotState.__discordBotClient = null;
   }
-  globalBotState.__discordBotError = null;
+  if (!preserveError) {
+    globalBotState.__discordBotError = null;
+  }
 }
 
 function attachBotHandlers(client: Client): void {
@@ -3498,6 +3574,10 @@ function ensureHealthWatchdog(): void {
     if (!token || token.trim().length < 10) return;
     const client = globalBotState.__discordBotClient;
     if (!client || !client.isReady()) {
+      const nextRetryAt = globalBotState.__discordNextRetryAt ?? 0;
+      if (nextRetryAt > Date.now() || globalBotState.__discordStartInFlight) {
+        return;
+      }
       console.log('Watchdog detected disconnected bot — triggering auto-reconnect...');
       void startDiscordBot();
       return;
@@ -3512,6 +3592,10 @@ export function ensureBotConnected(): void {
   if (!token || token.trim().length < 10) return;
   const client = globalBotState.__discordBotClient;
   if (!client || !client.isReady()) {
+    const nextRetryAt = globalBotState.__discordNextRetryAt ?? 0;
+    if (nextRetryAt > Date.now() || globalBotState.__discordStartInFlight) {
+      return;
+    }
     void startDiscordBot();
   }
 }
@@ -3524,19 +3608,31 @@ export async function startDiscordBot(): Promise<void> {
   const run = (async () => {
     const token = getEffectiveBotCredentials().botToken;
     if (!token || token.trim().length < 10) {
+      globalBotState.__discordLoginStage = 'missing_token';
       globalBotState.__discordBotError =
         'لم يتم العثور على DISCORD_BOT_TOKEN — أضفه في متغيرات البيئة لتشغيل البوت.';
-      await stopDiscordBot();
+      await stopDiscordBot(true);
       return;
     }
 
-    await stopDiscordBot();
+    await stopDiscordBot(true);
     ensureHealthWatchdog();
-    globalBotState.__discordBotError = null;
+    globalBotState.__discordLoginStage = 'checking_rest';
 
     const liveIntents = await fetchDiscordApplicationIntents(token);
     if (liveIntents) {
       globalBotState.__discordBotIntents = liveIntents;
+    }
+
+    globalBotState.__discordLoginStage = 'checking_gateway';
+    const preflight = await fetchDiscordGatewayPreflight(token);
+    if (!preflight.ok) {
+      globalBotState.__discordLoginStage = 'failed';
+      globalBotState.__discordBotError = preflight.errorMessage ?? 'فشل فحص بوابة ديسكورد.';
+      globalBotState.__discordConsecutiveFailures = (globalBotState.__discordConsecutiveFailures ?? 0) + 1;
+      const cooldown = preflight.retryAfterMs ?? 60_000;
+      globalBotState.__discordNextRetryAt = Date.now() + cooldown;
+      return;
     }
 
     const allTiers: Array<{
@@ -3602,18 +3698,38 @@ export async function startDiscordBot(): Promise<void> {
           rejectOnRateLimit: (data) => data.global || data.timeToReset > 15_000,
         },
       });
+      const onLoginDebug = (info: string) => {
+        const sanitized = info.replace(token.trim(), '[REDACTED]');
+        globalBotState.__discordLastWsDebug = sanitized.slice(0, 180);
+        if (
+          sanitized.includes('[WS') ||
+          sanitized.includes('429') ||
+          sanitized.includes('rate') ||
+          sanitized.includes('Identifying') ||
+          sanitized.includes('Session') ||
+          sanitized.includes('Shard')
+        ) {
+          console.log(`[discord-debug] ${sanitized}`);
+        }
+      };
+      client.on('debug', onLoginDebug);
       attachBotHandlers(client);
       try {
+        globalBotState.__discordLoginStage = 'connecting_ws';
         console.log('Connecting Discord bot...');
         await Promise.race([
           client.login(token.trim()),
           new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Discord login timed out after 35s (possible host IP rate-limit)')), 35_000),
+            setTimeout(() => reject(new Error('Discord WebSocket gateway timed out after 35s (host IP rate-limit or blocked WS)')), 35_000),
           ),
         ]);
+        client.off('debug', onLoginDebug);
         console.log('Discord bot gateway authenticated.');
         globalBotState.__discordBotClient = client;
         globalBotState.__discordBotError = tier.warning;
+        globalBotState.__discordLoginStage = 'ready';
+        globalBotState.__discordConsecutiveFailures = 0;
+        globalBotState.__discordNextRetryAt = 0;
 
         if (!tier.includesMessageContent) {
           globalBotState.__discordIntentWatcher = setInterval(async () => {
@@ -3629,21 +3745,29 @@ export async function startDiscordBot(): Promise<void> {
         }
         return;
       } catch (err) {
+        client.off('debug', onLoginDebug);
         await client.destroy().catch(() => null);
         const msg = err instanceof Error ? err.message : 'فشل تسجيل دخول البوت';
         if (msg.toLowerCase().includes('disallowed intents')) {
           continue;
         }
+        globalBotState.__discordLoginStage = 'failed';
         globalBotState.__discordBotError = msg;
         globalBotState.__discordBotClient = null;
-        console.error('Discord bot login failed:', msg);
+        const failures = (globalBotState.__discordConsecutiveFailures ?? 0) + 1;
+        globalBotState.__discordConsecutiveFailures = failures;
+        const backoffMs = Math.min(45_000 * failures, 180_000);
+        globalBotState.__discordNextRetryAt = Date.now() + backoffMs;
+        console.error(`Discord bot login failed (retry in ${Math.round(backoffMs / 1000)}s):`, msg);
         return;
       }
     }
 
+    globalBotState.__discordLoginStage = 'failed';
     globalBotState.__discordBotError =
       'يرجى تفعيل Message Content Intent و Server Members Intent من تبويب Bot في بوابة مطوري ديسكورد.';
     globalBotState.__discordBotClient = null;
+    globalBotState.__discordNextRetryAt = Date.now() + 60_000;
   })();
 
   globalBotState.__discordStartInFlight = run;
