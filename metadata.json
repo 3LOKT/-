@@ -1,0 +1,6 @@
+{
+  "name": "VIP Roles — لوحة وبوت الرولات الخاصة",
+  "description": "نظام متكامل لبوت ديسكورد للرولات الخاصة مع لوحة تحكم فاخرة وربط مباشر بالسيرفر وتوليد بطاقات رول ديناميكية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

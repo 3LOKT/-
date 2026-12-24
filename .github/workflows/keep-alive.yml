@@ -1,0 +1,31 @@
+name: Keep Bot Alive (Every 5 Minutes)
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping bot health endpoint
+        env:
+          KEEPALIVE_URL: ${{ secrets.KEEPALIVE_URL }}
+        run: |
+          if [ -z "$KEEPALIVE_URL" ]; then
+            echo "Set KEEPALIVE_URL in GitHub Settings > Secrets and variables > Actions (e.g. https://your-app.onrender.com/api/health)"
+            exit 0
+          fi
+          case "$KEEPALIVE_URL" in
+            https://*|http://*)
+              curl -fsS --max-time 20 "$KEEPALIVE_URL"
+              echo ""
+              echo "Pulse sent successfully."
+              ;;
+            *)
+              echo "KEEPALIVE_URL must start with https:// or http://"
+              exit 1
+              ;;
+          esac

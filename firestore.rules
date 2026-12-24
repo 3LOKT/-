@@ -1,0 +1,348 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserWorkspace
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'selectedGuildId',
+          'discordClientId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && (!('selectedGuildId' in data) || (data.selectedGuildId is string && data.selectedGuildId.size() <= 64 && data.selectedGuildId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('discordClientId' in data) || (data.discordClientId is string && data.discordClientId.size() <= 32 && data.discordClientId.matches('^[0-9]*$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: GuildConfigDoc
+    function isValidGuildConfig(data, userId, guildId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'guildId',
+          'guildName',
+          'commandPrefix',
+          'supportsDualColor',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'guildId',
+          'guildName',
+          'guildIconUrl',
+          'granterRoleId',
+          'granterRoleName',
+          'commandPrefix',
+          'supportsDualColor',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.guildId is string
+        && isValidId(data.guildId)
+        && data.guildId == guildId
+        && data.guildName is string
+        && data.guildName.size() >= 1
+        && data.guildName.size() <= 120
+        && (!('guildIconUrl' in data) || (data.guildIconUrl is string && data.guildIconUrl.size() <= 512))
+        && (!('granterRoleId' in data) || (data.granterRoleId is string && data.granterRoleId.size() <= 64 && data.granterRoleId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('granterRoleName' in data) || (data.granterRoleName is string && data.granterRoleName.size() <= 100))
+        && data.commandPrefix is string
+        && data.commandPrefix.size() >= 1
+        && data.commandPrefix.size() <= 20
+        && data.supportsDualColor is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PrivateRoleDoc
+    function isValidPrivateRole(data, userId, guildId, roleId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'guildId',
+          'roleId',
+          'name',
+          'primaryColor',
+          'discordOwnerId',
+          'memberCount',
+          'cardVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'guildId',
+          'roleId',
+          'name',
+          'primaryColor',
+          'secondaryColor',
+          'colorLabel',
+          'iconUrl',
+          'discordOwnerId',
+          'ownerUsername',
+          'ownerDisplayName',
+          'ownerAvatarUrl',
+          'memberCount',
+          'cardVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.guildId is string
+        && isValidId(data.guildId)
+        && data.guildId == guildId
+        && data.roleId is string
+        && isValidId(data.roleId)
+        && data.roleId == roleId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.primaryColor is string
+        && data.primaryColor.size() == 7
+        && data.primaryColor.matches('^#[0-9A-Fa-f]{6}$')
+        && (!('secondaryColor' in data) || (data.secondaryColor is string && data.secondaryColor.size() <= 7 && data.secondaryColor.matches('^(#[0-9A-Fa-f]{6})?$')))
+        && (!('colorLabel' in data) || (data.colorLabel is string && data.colorLabel.size() <= 100))
+        && (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 512))
+        && data.discordOwnerId is string
+        && isValidId(data.discordOwnerId)
+        && (!('ownerUsername' in data) || (data.ownerUsername is string && data.ownerUsername.size() <= 64))
+        && (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 80))
+        && (!('ownerAvatarUrl' in data) || (data.ownerAvatarUrl is string && data.ownerAvatarUrl.size() <= 512))
+        && data.memberCount is int
+        && data.memberCount >= 0
+        && data.memberCount <= 1000000
+        && data.cardVersion is int
+        && data.cardVersion >= 1
+        && data.cardVersion <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SandboxRoleDoc
+    function isValidSandboxRole(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'primaryColor',
+          'ownerDisplayName',
+          'ownerUsername',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'primaryColor',
+          'secondaryColor',
+          'colorLabel',
+          'iconUrl',
+          'ownerDisplayName',
+          'ownerUsername',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.primaryColor is string
+        && data.primaryColor.size() == 7
+        && data.primaryColor.matches('^#[0-9A-Fa-f]{6}$')
+        && (!('secondaryColor' in data) || (data.secondaryColor is string && data.secondaryColor.size() <= 7 && data.secondaryColor.matches('^(#[0-9A-Fa-f]{6})?$')))
+        && (!('colorLabel' in data) || (data.colorLabel is string && data.colorLabel.size() <= 100))
+        && (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 512))
+        && data.ownerDisplayName is string
+        && data.ownerDisplayName.size() >= 1
+        && data.ownerDisplayName.size() <= 80
+        && data.ownerUsername is string
+        && data.ownerUsername.size() >= 1
+        && data.ownerUsername.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'selectedGuildId',
+          'discordClientId',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /guilds/{guildId} {
+        allow get: if isValidId(userId) && isValidId(guildId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(guildId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidGuildConfig(incoming(), userId, guildId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(guildId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidGuildConfig(incoming(), userId, guildId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().guildId == existing().guildId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'guildName',
+            'guildIconUrl',
+            'granterRoleId',
+            'granterRoleName',
+            'commandPrefix',
+            'supportsDualColor',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(guildId) && isVerified() && isOwner(userId);
+
+        match /privateRoles/{roleId} {
+          allow get: if isValidId(userId) && isValidId(guildId) && isValidId(roleId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(guildId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(guildId)
+            && isValidId(roleId)
+            && isVerified()
+            && isOwner(userId)
+            && isValidPrivateRole(incoming(), userId, guildId, roleId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/guilds/$(guildId))
+            && get(/databases/$(database)/documents/users/$(userId)/guilds/$(guildId)).data.ownerId == request.auth.uid;
+          allow update: if isValidId(userId)
+            && isValidId(guildId)
+            && isValidId(roleId)
+            && isVerified()
+            && isOwner(userId)
+            && isValidPrivateRole(incoming(), userId, guildId, roleId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().guildId == existing().guildId
+            && incoming().roleId == existing().roleId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'primaryColor',
+              'secondaryColor',
+              'colorLabel',
+              'iconUrl',
+              'discordOwnerId',
+              'ownerUsername',
+              'ownerDisplayName',
+              'ownerAvatarUrl',
+              'memberCount',
+              'cardVersion',
+              'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidId(guildId) && isValidId(roleId) && isVerified() && isOwner(userId);
+        }
+      }
+
+      match /sandboxRoles/{sandboxId} {
+        allow get: if isValidId(userId) && isValidId(sandboxId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sandboxId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidSandboxRole(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(sandboxId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidSandboxRole(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'primaryColor',
+            'secondaryColor',
+            'colorLabel',
+            'iconUrl',
+            'ownerDisplayName',
+            'ownerUsername',
+            'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

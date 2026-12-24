@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Authenticated user's persistent Discord bot workspace settings and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified owner email isolated to the owner document."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Workspace display name."
+        },
+        "selectedGuildId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "maxLength": 64,
+          "description": "Last selected Discord server ID."
+        },
+        "discordClientId": {
+          "type": "string",
+          "pattern": "^[0-9]*$",
+          "maxLength": 32,
+          "description": "Public Discord Application Client ID (non-secret)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "GuildConfigDoc": {
+      "title": "GuildConfigDoc",
+      "description": "Persistent configuration for a Discord server (granter role, !رولي prefix, dual-color flag).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the owner."
+        },
+        "guildId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64,
+          "description": "Discord Guild ID."
+        },
+        "guildName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Discord server name."
+        },
+        "guildIconUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Discord server icon HTTPS URL or empty string."
+        },
+        "granterRoleId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "maxLength": 64,
+          "description": "Discord role ID authorized to grant private roles."
+        },
+        "granterRoleName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the granter role."
+        },
+        "commandPrefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Command used to open the VIP role card (e.g., !رولي)."
+        },
+        "supportsDualColor": {
+          "type": "boolean",
+          "description": "Whether the Discord guild supports dual-color roles."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "guildId",
+        "guildName",
+        "commandPrefix",
+        "supportsDualColor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateRoleDoc": {
+      "title": "PrivateRoleDoc",
+      "description": "Persistent VIP private role record synced across container restarts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "guildId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64,
+          "description": "Discord Guild ID."
+        },
+        "roleId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64,
+          "description": "Discord Role ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Private role name."
+        },
+        "primaryColor": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "maxLength": 7,
+          "description": "Primary hex color."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "pattern": "^(#[0-9A-Fa-f]{6})?$",
+          "maxLength": 7,
+          "description": "Optional secondary hex color for dual-color roles."
+        },
+        "colorLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Arabic color label."
+        },
+        "iconUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Role icon URL or empty string."
+        },
+        "discordOwnerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64,
+          "description": "Discord user ID of the official private role owner."
+        },
+        "ownerUsername": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Discord username of the official role owner."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Discord display name of the official role owner."
+        },
+        "ownerAvatarUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Discord avatar URL of the official role owner."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Cached count of members holding this role."
+        },
+        "cardVersion": {
+          "type": "integer",
+          "description": "Card image version number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "guildId",
+        "roleId",
+        "name",
+        "primaryColor",
+        "discordOwnerId",
+        "memberCount",
+        "cardVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SandboxRoleDoc": {
+      "title": "SandboxRoleDoc",
+      "description": "Persistent studio preview role configuration for !رولي.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Studio preview role name."
+        },
+        "primaryColor": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "maxLength": 7,
+          "description": "Primary hex color."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "pattern": "^(#[0-9A-Fa-f]{6})?$",
+          "maxLength": 7,
+          "description": "Optional secondary hex color."
+        },
+        "colorLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Arabic color label."
+        },
+        "iconUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Preview icon URL or empty string."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Preview owner display name."
+        },
+        "ownerUsername": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Preview owner username."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "primaryColor",
+        "ownerDisplayName",
+        "ownerUsername",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Owner-isolated workspace settings including selected guild and public Discord Client ID."
+    },
+    "/users/{userId}/guilds/{guildId}": {
+      "schema": { "$ref": "#/entities/GuildConfigDoc" },
+      "description": "Owner-isolated Discord server configuration (granter role and command prefix)."
+    },
+    "/users/{userId}/guilds/{guildId}/privateRoles/{roleId}": {
+      "schema": { "$ref": "#/entities/PrivateRoleDoc" },
+      "description": "Owner-isolated VIP private roles belonging to a guild."
+    },
+    "/users/{userId}/sandboxRoles/{sandboxId}": {
+      "schema": { "$ref": "#/entities/SandboxRoleDoc" },
+      "description": "Owner-isolated studio preview configuration for !رولي."
+    }
+  }
+}
