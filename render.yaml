@@ -3,7 +3,7 @@ services:
     name: velor-vip-roles-bot
     runtime: node
     plan: free
-    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build
+    buildCommand: npm install --omit=dev --legacy-peer-deps
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -11,6 +11,8 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: BOT_ONLY
+        value: "true"
       - key: DISCORD_CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_SECRET

@@ -165,13 +165,18 @@ async function fetchDiscordApplicationIntents(
       headers: { Authorization: `Bot ${token.trim()}` },
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`Discord REST /applications/@me check returned HTTP ${res.status}`);
+      return null;
+    }
     const data = (await res.json()) as { flags?: number };
     const flags = typeof data.flags === 'number' ? data.flags : 0;
     const messageContent = (flags & (1 << 18)) !== 0 || (flags & (1 << 19)) !== 0;
     const guildMembers = (flags & (1 << 14)) !== 0 || (flags & (1 << 15)) !== 0;
     return { messageContent, guildMembers };
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`Discord REST /applications/@me check failed: ${msg}`);
     return null;
   }
 }
@@ -965,6 +970,11 @@ function attachBotHandlers(client: Client): void {
     console.error('Discord client error:', err);
     globalBotState.__discordBotError =
       err instanceof Error ? err.message : 'انقطع اتصال ديسكورد مؤقتاً — جاري إعادة المحاولة تلقائياً.';
+  });
+
+  client.on('shardError', (err, shardId) => {
+    console.error(`Discord shard ${shardId} error:`, err.message);
+    globalBotState.__discordBotError = err.message;
   });
 
   client.on('shardDisconnect', () => {
@@ -3514,12 +3524,15 @@ export async function startDiscordBot(): Promise<void> {
   const run = (async () => {
     const token = getEffectiveBotCredentials().botToken;
     if (!token || token.trim().length < 10) {
+      globalBotState.__discordBotError =
+        'لم يتم العثور على DISCORD_BOT_TOKEN — أضفه في متغيرات البيئة لتشغيل البوت.';
       await stopDiscordBot();
       return;
     }
 
     await stopDiscordBot();
     ensureHealthWatchdog();
+    globalBotState.__discordBotError = null;
 
     const liveIntents = await fetchDiscordApplicationIntents(token);
     if (liveIntents) {
@@ -3589,18 +3602,16 @@ export async function startDiscordBot(): Promise<void> {
           rejectOnRateLimit: (data) => data.global || data.timeToReset > 15_000,
         },
       });
-      client.on('error', (err) => {
-        console.error('Discord client error:', err.message);
-      });
       attachBotHandlers(client);
       try {
         console.log('Connecting Discord bot...');
         await Promise.race([
           client.login(token.trim()),
           new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Discord login timed out after 20s (possible host IP rate-limit)')), 20_000),
+            setTimeout(() => reject(new Error('Discord login timed out after 35s (possible host IP rate-limit)')), 35_000),
           ),
         ]);
+        console.log('Discord bot gateway authenticated.');
         globalBotState.__discordBotClient = client;
         globalBotState.__discordBotError = tier.warning;
 

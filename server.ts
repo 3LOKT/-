@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import dns from 'node:dns';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 dns.setDefaultResultOrder('ipv4first');
@@ -77,8 +78,15 @@ const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const DISCORD_SCOPE = 'identify guilds';
 
+const isBotOnlyMode =
+  process.env['BOT_ONLY'] === 'true' ||
+  process.env['BOT_ONLY'] === '1' ||
+  (process.env['RENDER'] === 'true' && process.env['BOT_ONLY'] !== 'false');
+
 const app = express();
 app.set('trust proxy', 1);
+
+function registerDashboardRoutes(): void {
 app.use('/api/uploads/role-icon', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
@@ -1450,6 +1458,93 @@ app.get('/api/cards/:guildId/:roleId.png', async (req, res) => {
     res.status(500).send('Failed to render card');
   }
 });
+}
+
+if (!isBotOnlyMode) {
+  registerDashboardRoutes();
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatUptimeArabic(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return `${h} ساعة و ${m} دقيقة`;
+  if (m > 0) return `${m} دقيقة و ${sec} ثانية`;
+  return `${sec} ثانية`;
+}
+
+function renderBotOnlyStatusHtml(): string {
+  const status = getBotStatus();
+  const keepAlive = getKeepAliveStatus();
+  const statusLabel = !status.configured
+    ? 'التوكن غير مضاف'
+    : status.connected
+      ? 'متصل ويعمل الآن'
+      : 'جاري الاتصال بديسكورد';
+  const statusBg = !status.configured
+    ? '#7f1d1d'
+    : status.connected
+      ? '#065f46'
+      : '#78350f';
+  const botDisplay = status.botUsername
+    ? escapeHtml(status.botUsername)
+    : 'غير متصل بعد';
+  const errorBlock = status.lastError
+    ? `<div style="margin-top:16px;padding:14px 16px;border-radius:12px;background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;line-height:1.7;"><strong>آخر رسالة من البوت:</strong><br/>${escapeHtml(status.lastError)}</div>`
+    : '';
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta http-equiv="refresh" content="15" />
+  <title>VELOR Bot — وضع البوت فقط</title>
+</head>
+<body style="margin:0;min-height:100vh;background:#0a0b10;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;">
+  <main style="width:100%;max-width:520px;background:#12141d;border:1px solid #232738;border-radius:16px;padding:24px;box-sizing:border-box;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <h1 style="margin:0;font-size:20px;color:#fff;">VELOR ROLE BOT</h1>
+      <span style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;background:${statusBg};color:#fff;">${statusLabel}</span>
+    </div>
+    <p style="margin:10px 0 18px;color:#9ca3af;font-size:14px;line-height:1.6;">وضع تشغيل البوت فقط نشط، وتم تعطيل لوحة التحكم لتسريع الاستضافة وتوفير الذاكرة.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;">
+      <div style="background:#171a26;padding:12px;border-radius:10px;">
+        <div style="color:#9ca3af;font-size:12px;">حساب البوت</div>
+        <div style="margin-top:4px;font-weight:600;color:#fff;">${botDisplay}</div>
+      </div>
+      <div style="background:#171a26;padding:12px;border-radius:10px;">
+        <div style="color:#9ca3af;font-size:12px;">عدد السيرفرات</div>
+        <div style="margin-top:4px;font-weight:600;color:#fff;">${status.guildCount}</div>
+      </div>
+      <div style="background:#171a26;padding:12px;border-radius:10px;">
+        <div style="color:#9ca3af;font-size:12px;">صلاحية قراءة الرسائل</div>
+        <div style="margin-top:4px;font-weight:600;color:#fff;">${status.intents.messageContent ? 'مفعّلة' : 'غير مفعّلة'}</div>
+      </div>
+      <div style="background:#171a26;padding:12px;border-radius:10px;">
+        <div style="color:#9ca3af;font-size:12px;">مدة التشغيل</div>
+        <div style="margin-top:4px;font-weight:600;color:#fff;">${formatUptimeArabic(process.uptime())}</div>
+      </div>
+    </div>
+    ${errorBlock}
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid #232738;font-size:12px;color:#9ca3af;display:flex;justify-content:space-between;">
+      <span>نبض Keep-Alive: ${keepAlive.pulseCount}</span>
+      <span>تحديث تلقائي كل 15 ثانية</span>
+    </div>
+  </main>
+</body>
+</html>`;
+}
 
 // 8. 24/7 Keep-Alive & Uptime Monitor Health Endpoint (supports GET & HEAD)
 app.all('/api/health', (req, res) => {
@@ -1462,22 +1557,47 @@ app.all('/api/health', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.status(200).json({
     ok: true,
+    mode: isBotOnlyMode ? 'bot-only' : 'full',
     uptimeSeconds: Math.floor(process.uptime()),
     botConfigured: status.configured,
     botConnected: status.connected,
+    botId: status.botId,
+    botUsername: status.botUsername,
     guildCount: status.guildCount,
     messageContentIntent: status.intents.messageContent,
+    guildMembersIntent: status.intents.guildMembers,
+    lastError: status.lastError,
     keepAlive: getKeepAliveStatus(),
   });
 });
 
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
+  const creds = getEffectiveBotCredentials();
+
+  console.log(
+    isBotOnlyMode
+      ? `Starting VELOR Discord Bot in BOT-ONLY mode (dashboard & Vite disabled, token configured: ${Boolean(creds.botToken)})...`
+      : `Starting VELOR Server + Bot in FULL mode (token configured: ${Boolean(creds.botToken)})...`,
+  );
 
   // Start Discord bot in background if DISCORD_BOT_TOKEN is configured
   void startDiscordBot();
 
-  if (process.env['NODE_ENV'] !== 'production') {
+  if (isBotOnlyMode) {
+    app.get('/', (_req, res) => {
+      ensureBotConnected();
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      res.type('html').send(renderBotOnlyStatusHtml());
+    });
+    app.use((_req, res) => {
+      res.status(404).json({
+        ok: false,
+        mode: 'bot-only',
+        message: 'Dashboard disabled in bot-only mode',
+      });
+    });
+  } else if (process.env['NODE_ENV'] !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
@@ -1504,10 +1624,18 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get(/.*/, (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    const indexPath = path.join(distPath, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      app.use(express.static(distPath));
+      app.get(/.*/, (_req, res) => {
+        res.sendFile(indexPath);
+      });
+    } else {
+      app.get(/.*/, (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.type('html').send(renderBotOnlyStatusHtml());
+      });
+    }
   }
 
   app.listen(port, '0.0.0.0', () => {
