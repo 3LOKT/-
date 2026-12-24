@@ -19,6 +19,7 @@ import {
   type RoleSelectMenuInteraction,
   type StringSelectMenuInteraction,
   type UserSelectMenuInteraction,
+  type VoiceBasedChannel,
   type VoiceChannel,
   type VoiceState,
 } from 'discord.js';
@@ -39,48 +40,45 @@ export type NameValidatorFn = (name: string) => { valid: boolean; error?: string
 
 export const VOICE_PANEL_BUTTON_PREFIX = 'vc_';
 
-const PANEL_RESEND_INTERVAL_MS = 5 * 60 * 1000;
+const PANEL_RESEND_INTERVAL_MS = 2 * 60 * 1000;
 let lastPeriodicRefreshMs = 0;
+let autoResendInterval: NodeJS.Timeout | null = null;
 
 export function buildVoiceControlPanelRows(
-  room?: Pick<TempVoiceRoomRecord, 'locked' | 'hidden' | 'chatLocked' | 'allowedRoleId'>,
+  _room?: Pick<TempVoiceRoomRecord, 'locked' | 'hidden' | 'chatLocked' | 'allowedRoleId'>,
 ): Array<ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>> {
-  const isLocked = Boolean(room?.locked);
-  const isHidden = Boolean(room?.hidden);
-
-  // Row 1: Exactly 3 compact quick toggle buttons — NEVER wraps inside Discord's narrow voice chat sidebar
+  // Row 1 & Row 2: Paired quick buttons — each control sits directly above its opposite
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId('vc_toggle_lock')
-      .setLabel(isLocked ? 'فتح الروم' : 'قفل الروم')
-      .setStyle(isLocked ? ButtonStyle.Success : ButtonStyle.Secondary),
+      .setCustomId('vc_lock')
+      .setLabel('🔒 قفل الروم')
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId('vc_toggle_hide')
-      .setLabel(isHidden ? 'إظهار الروم' : 'إخفاء الروم')
-      .setStyle(isHidden ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      .setCustomId('vc_hide')
+      .setLabel('🙈 إخفاء الروم')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('vc_open')
+      .setLabel('🔓 فتح الروم')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('vc_show')
+      .setLabel('👁️ إظهار الروم')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('vc_delete')
-      .setLabel('حذف الروم')
+      .setLabel('🗑️ حذف الروم')
       .setStyle(ButtonStyle.Danger),
   );
 
-  // Row 2: Grouped Settings & Role Dropdown
+  // Row 3: Grouped Settings & Role Dropdown (each option paired directly above its opposite)
   const settingsMenu = new StringSelectMenuBuilder()
     .setCustomId('vc_menu_settings')
     .setPlaceholder('⚙️ إعدادات الروم والرتبة…')
     .addOptions([
-      {
-        label: 'تغيير اسم الروم',
-        description: 'تعديل اسم الروم مع تطبيق فلتر الكلمات',
-        value: 'rename',
-        emoji: '✏️',
-      },
-      {
-        label: 'حد الأعضاء للروم',
-        description: 'تحديد أقصى عدد للمتواجدين (0 = مفتوح)',
-        value: 'limit',
-        emoji: '👥',
-      },
       {
         label: 'تحديد رتبة الروم',
         description: 'حصر الدخول على رتبة أو رول خاص VIP',
@@ -94,12 +92,28 @@ export function buildVoiceControlPanelRows(
         emoji: '🔓',
       },
       {
-        label: room?.chatLocked ? 'فتح شات الروم' : 'قفل شات الروم',
-        description: room?.chatLocked
-          ? 'السماح بالكتابة داخل شات الروم مجدداً'
-          : 'منع الكتابة داخل شات الروم لغير المالك',
-        value: 'chat_lock',
+        label: 'قفل شات الروم',
+        description: 'منع الكتابة داخل شات الروم لغير المالك',
+        value: 'chat_lock_on',
         emoji: '💬',
+      },
+      {
+        label: 'فتح شات الروم',
+        description: 'السماح بالكتابة داخل شات الروم للجميع',
+        value: 'chat_lock_off',
+        emoji: '🗨️',
+      },
+      {
+        label: 'تغيير اسم الروم',
+        description: 'تعديل اسم الروم مع تطبيق فلتر الكلمات',
+        value: 'rename',
+        emoji: '✏️',
+      },
+      {
+        label: 'حد الأعضاء للروم',
+        description: 'تحديد أقصى عدد للمتواجدين (0 = مفتوح)',
+        value: 'limit',
+        emoji: '👥',
       },
       {
         label: 'نقل ملكية الروم',
@@ -107,15 +121,9 @@ export function buildVoiceControlPanelRows(
         value: 'transfer',
         emoji: '🔁',
       },
-      {
-        label: 'تحديث اللوحة الآن',
-        description: 'إعادة إرسال البطاقة الجديدة في أسفل الشات',
-        value: 'refresh',
-        emoji: '🔄',
-      },
     ]);
 
-  // Row 3: Grouped Members & Moderation Dropdown
+  // Row 4: Grouped Members & Moderation Dropdown (each action paired directly above its opposite)
   const membersMenu = new StringSelectMenuBuilder()
     .setCustomId('vc_menu_members')
     .setPlaceholder('🛡️ إدارة الأعضاء والصوت…')
@@ -133,12 +141,6 @@ export function buildVoiceControlPanelRows(
         emoji: '🔊',
       },
       {
-        label: 'طرد عضو',
-        description: 'إخراج عضو متواجد من الروم فوراً',
-        value: 'kick',
-        emoji: '🚪',
-      },
-      {
         label: 'بلاك لست (حظر)',
         description: 'منع عضو من رؤية أو دخول الروم مع طرده',
         value: 'ban',
@@ -150,12 +152,18 @@ export function buildVoiceControlPanelRows(
         value: 'unban',
         emoji: '✅',
       },
+      {
+        label: 'طرد عضو',
+        description: 'إخراج عضو متواجد من الروم فوراً',
+        value: 'kick',
+        emoji: '🚪',
+      },
     ]);
 
-  const row2 = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(settingsMenu);
-  const row3 = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(membersMenu);
+  const row3 = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(settingsMenu);
+  const row4 = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(membersMenu);
 
-  return [row1, row2, row3];
+  return [row1, row2, row3, row4];
 }
 
 function isMissingPermissionsError(err: unknown): boolean {
@@ -274,7 +282,7 @@ export async function refreshTempVoiceRoomPanel(
   const attachment = await buildLiveRoomCardAttachment(guild, voiceChannel, room);
   const rows = buildVoiceControlPanelRows(room);
 
-  // When resend=true (every 5 minutes or manual refresh), delete old control message and post fresh at bottom!
+  // When resend=true (every 2 minutes automatically), delete old control message and post fresh at bottom!
   if (options?.resend) {
     if (room.panelMessageId) {
       const oldMsg = await voiceChannel.messages.fetch(room.panelMessageId).catch(() => null);
@@ -338,8 +346,8 @@ export async function refreshTempVoiceRoomPanel(
 export async function refreshAllActiveVoiceRoomPanels(client: Client): Promise<void> {
   if (!client.isReady()) return;
   const now = Date.now();
-  // Check every 30s; resend fresh control card at the bottom of each active room every 5 minutes!
-  if (now - lastPeriodicRefreshMs < 25_000) return;
+  // Check every 15s; delete & resend fresh control card at the bottom of each active room every 2 minutes!
+  if (now - lastPeriodicRefreshMs < 15_000) return;
   lastPeriodicRefreshMs = now;
 
   const store = getStore();
@@ -365,6 +373,24 @@ export async function refreshAllActiveVoiceRoomPanels(client: Client): Promise<v
       }
     }
   }
+}
+
+export function startVoicePanelAutoResendLoop(client: Client): void {
+  if (autoResendInterval) {
+    clearInterval(autoResendInterval);
+    autoResendInterval = null;
+  }
+  autoResendInterval = setInterval(() => {
+    if (!client.isReady()) {
+      if (autoResendInterval) {
+        clearInterval(autoResendInterval);
+        autoResendInterval = null;
+      }
+      return;
+    }
+    void refreshAllActiveVoiceRoomPanels(client);
+  }, 20_000);
+  autoResendInterval.unref?.();
 }
 
 export interface SetupVoiceSystemOptions {
@@ -651,22 +677,65 @@ export async function handleVoiceStateUpdate(
         });
       }
 
+      const hubChannel =
+        newState.channel ??
+        (cfg.hubChannelId
+          ? guild.channels.cache.get(cfg.hubChannelId) ??
+            (await guild.channels.fetch(cfg.hubChannelId).catch(() => null))
+          : null);
+
       const parentCategory =
-        cfg.categoryId && guild.channels.cache.get(cfg.categoryId)?.type === ChannelType.GuildCategory
+        hubChannel?.parentId ??
+        (cfg.categoryId && guild.channels.cache.get(cfg.categoryId)?.type === ChannelType.GuildCategory
           ? cfg.categoryId
-          : newState.channel?.parentId ?? undefined;
+          : undefined);
+
+      const hubVoiceChannel =
+        hubChannel &&
+        (hubChannel.type === ChannelType.GuildVoice || hubChannel.type === ChannelType.GuildStageVoice)
+          ? hubChannel
+          : null;
 
       const created = await guild.channels.create({
         name: roomName,
         type: ChannelType.GuildVoice,
         parent: parentCategory || undefined,
-        position: 0,
+        position:
+          hubVoiceChannel && (hubVoiceChannel.parentId ?? null) === (parentCategory ?? null)
+            ? hubVoiceChannel.rawPosition + 1
+            : undefined,
         permissionOverwrites: overwrites,
         reason: `VELOR ROLE — إنشاء روم صوتي خاص لـ ${member.displayName}`,
       });
 
-      // Ensure the new room stays at the very top of its category (position 0)
-      await created.setPosition(0).catch(() => null);
+      // Place the new room immediately underneath the hub channel ("اخترع رومك")
+      const targetParentId = created.parentId ?? null;
+      if (hubVoiceChannel && (hubVoiceChannel.parentId ?? null) === targetParentId) {
+        const siblings = [...guild.channels.cache.values()]
+          .filter(
+            (ch): ch is VoiceBasedChannel =>
+              ch.id !== created.id &&
+              (ch.parentId ?? null) === targetParentId &&
+              (ch.type === ChannelType.GuildVoice || ch.type === ChannelType.GuildStageVoice),
+          )
+          .sort((a, b) => a.rawPosition - b.rawPosition || a.id.localeCompare(b.id));
+
+        const hubIndex = siblings.findIndex((ch) => ch.id === hubVoiceChannel.id);
+        if (hubIndex >= 0) {
+          const ordered = [
+            ...siblings.slice(0, hubIndex + 1),
+            created,
+            ...siblings.slice(hubIndex + 1),
+          ];
+          await guild.channels
+            .setPositions(ordered.map((ch, idx) => ({ channel: ch.id, position: idx })))
+            .catch(async () => {
+              await created.setPosition(hubVoiceChannel.rawPosition + 1).catch(() => null);
+            });
+        } else {
+          await created.setPosition(hubVoiceChannel.rawPosition + 1).catch(() => null);
+        }
+      }
 
       const nowIso = new Date().toISOString();
       const record: TempVoiceRoomRecord = {
@@ -1206,9 +1275,10 @@ export async function handleVoicePanelStringSelect(
     return true;
   }
 
-  if (action === 'chat_lock') {
+  if (action === 'chat_lock' || action === 'chat_lock_on' || action === 'chat_lock_off') {
     await interaction.deferReply({ ephemeral: true });
-    const nextLocked = !room.chatLocked;
+    const nextLocked =
+      action === 'chat_lock_on' ? true : action === 'chat_lock_off' ? false : !room.chatLocked;
     await channel.permissionOverwrites.edit(guild.roles.everyone, {
       SendMessages: !nextLocked,
     });
@@ -1223,19 +1293,6 @@ export async function handleVoicePanelStringSelect(
         ? 'تم منع الكتابة داخل شات الروم الصوتي للمتواجدين (ما عدا المالك).'
         : 'أصبح بإمكان الأعضاء الكتابة داخل شات الروم الصوتي مجدداً.',
       nextLocked ? 'warning' : 'success',
-    );
-    return true;
-  }
-
-  if (action === 'refresh') {
-    await interaction.deferReply({ ephemeral: true });
-    await refreshTempVoiceRoomPanel(guild, room, { resend: true }).catch(() => null);
-    await replyVoiceNotice(
-      interaction,
-      'تم تحديث وإعادة إرسال اللوحة',
-      room.name,
-      'تم حذف اللوحة القديمة وإرسال بطاقة جديدة محدّثة في أسفل شات الروم.',
-      'success',
     );
     return true;
   }

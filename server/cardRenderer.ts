@@ -1911,7 +1911,7 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillText('لوحة الروم الحية', padX + badgeW - 18, 51);
   ctx.restore();
 
-  // Small pill under top-left badge showing auto-resend
+  // Small pill under top-left badge showing 2-minute auto-resend
   drawRoundedRect(ctx, padX, 80, 198, 28, 14);
   ctx.fillStyle = 'rgba(10, 15, 28, 0.65)';
   ctx.fill();
@@ -1924,7 +1924,7 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillStyle = '#94A3B8';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('تُجدَّد كل 5 دقائق تلقائياً', padX + 99, 95);
+  ctx.fillText('تُجدَّد كل دقيقتين تلقائياً', padX + 99, 95);
   ctx.restore();
 
   // Header right: Double-ring Owner Avatar + Room Name + Owner Line + Live Status Pills
@@ -2187,75 +2187,157 @@ export async function renderTempVoiceRoomCardPng(
   const gapX = 16;
   const col3W = Math.floor((W - padX * 2 - gapX * 2) / 3);
 
-  // SECTION 1: Quick Buttons (Row 1 underneath)
-  const sec1LabelY = 352;
-  drawSectionLabel('الصف الأول · الأزرار السريعة', 'تحكم فوري بضغطة واحدة', sec1LabelY, '#34D399');
-  const quickTiles: VoiceGuideTileSpec[] = [
-    {
-      id: room.locked ? 'open' : 'lock',
-      title: room.locked ? 'فتح الروم' : 'قفل الروم',
-      desc: room.locked ? 'الروم مقفل — اضغط لفتحه للجميع' : 'الروم مفتوح — اضغط لقفل الدخول',
-      accent: room.locked ? '#34D399' : '#FBBF24',
-    },
-    {
-      id: room.hidden ? 'show' : 'hide',
-      title: room.hidden ? 'إظهار الروم' : 'إخفاء الروم',
-      desc: room.hidden ? 'الروم مخفي — اضغط لإظهاره' : 'الروم ظاهر — اضغط لإخفائه',
-      accent: room.hidden ? '#60A5FA' : '#94A3B8',
-    },
-    {
-      id: 'delete',
-      title: 'حذف الروم',
-      desc: 'إغلاق وحذف الروم الصوتي فوراً',
-      accent: '#F87171',
-    },
-  ];
-  for (let i = 0; i < 3; i++) {
-    const x = W - padX - (i + 1) * col3W - i * gapX;
-    drawToolTile(x, 376, col3W, 92, quickTiles[i], true);
-  }
+  // SECTION 1: Quick Buttons (each action directly above its opposite!)
+  const sec1LabelY = 336;
+  drawSectionLabel('الأزرار السريعة · كل زر وضده تحته مباشرة', 'تحكم فوري بضغطة واحدة', sec1LabelY, '#34D399');
 
-  // SECTION 2: Room Settings Select Menu (Row 2 underneath)
-  const sec2LabelY = 504;
-  drawSectionLabel('الصف الثاني · قائمة إعدادات الروم والرتبة', 'تُفتح من القائمة المنسدلة الأولى', sec2LabelY, '#60A5FA');
-  const settingsTiles: VoiceGuideTileSpec[] = [
-    { id: 'rename', title: 'تغيير الاسم', desc: 'تعديل اسم الروم مع تطبيق الفلتر', accent: '#60A5FA' },
-    { id: 'limit', title: 'حد للروم', desc: 'تحديد أقصى عدد للأعضاء (0-99)', accent: '#60A5FA' },
-    { id: 'role', title: 'تحديد رتبة الروم', desc: 'حصر الدخول لرتبة أو رول خاص', accent: '#A78BFA' },
-    { id: 'chat', title: 'قفل / فتح الشات', desc: 'التحكم بالكتابة داخل شات الروم', accent: '#94A3B8' },
-    { id: 'transfer', title: 'نقل الملكية', desc: 'تسليم إدارة الروم لعضو متواجد', accent: '#FBBF24' },
-    { id: 'refresh', title: 'تحديث اللوحة الآن', desc: 'إعادة إرسال البطاقة في أسفل الشات', accent: '#34D399' },
-  ];
-  for (let idx = 0; idx < settingsTiles.length; idx++) {
-    const row = Math.floor(idx / 3);
-    const col = idx % 3;
-    const x = W - padX - (col + 1) * col3W - col * gapX;
-    const y = 528 + row * 102;
-    drawToolTile(x, y, col3W, 90, settingsTiles[idx], false);
-  }
+  const s1Row1Y = 358;
+  const s1RowH = 74;
+  const s1Row2Y = s1Row1Y + s1RowH + 10;
+  // Column 1 (Rightmost): قفل الروم -> فتح الروم
+  const col1X = W - padX - col3W;
+  drawToolTile(col1X, s1Row1Y, col3W, s1RowH, {
+    id: 'lock',
+    title: 'قفل الروم',
+    desc: room.locked ? 'مفعّل حالياً — يمنع دخول الجدد' : 'منع دخول الأعضاء الجدد',
+    accent: '#FBBF24',
+  }, !room.locked);
+  drawToolTile(col1X, s1Row2Y, col3W, s1RowH, {
+    id: 'open',
+    title: 'فتح الروم',
+    desc: room.locked ? 'اضغط لفتح الدخول للجميع' : 'مفعّل حالياً — مفتوح للجميع',
+    accent: '#34D399',
+  }, room.locked);
 
-  // SECTION 3: Members Select Menu (Row 3 underneath)
+  // Column 2 (Middle): إخفاء الروم -> إظهار الروم
+  const col2X = W - padX - col3W * 2 - gapX;
+  drawToolTile(col2X, s1Row1Y, col3W, s1RowH, {
+    id: 'hide',
+    title: 'إخفاء الروم',
+    desc: room.hidden ? 'مفعّل حالياً — مخفي بالقائمة' : 'إخفاء الروم عن قائمة القنوات',
+    accent: '#94A3B8',
+  }, !room.hidden);
+  drawToolTile(col2X, s1Row2Y, col3W, s1RowH, {
+    id: 'show',
+    title: 'إظهار الروم',
+    desc: room.hidden ? 'اضغط لإظهاره للجميع' : 'مفعّل حالياً — ظاهر بالقائمة',
+    accent: '#60A5FA',
+  }, room.hidden);
+
+  // Column 3 (Leftmost): حذف الروم
+  const col3X = padX;
+  drawToolTile(col3X, s1Row1Y, col3W, s1RowH * 2 + 10, {
+    id: 'delete',
+    title: 'حذف الروم',
+    desc: 'إغلاق وحذف الروم الصوتي فوراً',
+    accent: '#F87171',
+  }, true);
+
+  // SECTION 2: Room Settings Select Menu (4 columns: pairs stacked vertically)
+  const sec2LabelY = 544;
+  drawSectionLabel('قائمة إعدادات الروم والرتبة · كل خيار وضده تحته', 'تُفتح من القائمة المنسدلة الأولى', sec2LabelY, '#60A5FA');
+  const col4Gap = 14;
+  const col4W = Math.floor((W - padX * 2 - col4Gap * 3) / 4);
+  const s2Row1Y = 566;
+  const s2RowH = 74;
+  const s2Row2Y = s2Row1Y + s2RowH + 10;
+
+  // Col 1: تحديد رتبة الروم -> إلغاء تقييد الرتبة
+  const s2c1 = W - padX - col4W;
+  drawToolTile(s2c1, s2Row1Y, col4W, s2RowH, {
+    id: 'role',
+    title: 'تحديد رتبة الروم',
+    desc: 'حصر الدخول لرتبة أو VIP',
+    accent: '#A78BFA',
+  }, false);
+  drawToolTile(s2c1, s2Row2Y, col4W, s2RowH, {
+    id: 'open',
+    title: 'إلغاء تقييد الرتبة',
+    desc: 'إزالة الرتبة وفتح الدخول',
+    accent: '#34D399',
+  }, false);
+
+  // Col 2: قفل شات الروم -> فتح شات الروم
+  const s2c2 = W - padX - col4W * 2 - col4Gap;
+  drawToolTile(s2c2, s2Row1Y, col4W, s2RowH, {
+    id: 'lock',
+    title: 'قفل شات الروم',
+    desc: 'منع الكتابة لغير المالك',
+    accent: '#F87171',
+  }, false);
+  drawToolTile(s2c2, s2Row2Y, col4W, s2RowH, {
+    id: 'chat',
+    title: 'فتح شات الروم',
+    desc: 'السماح بالكتابة للجميع',
+    accent: '#34D399',
+  }, false);
+
+  // Col 3: تغيير الاسم -> حد الأعضاء
+  const s2c3 = W - padX - col4W * 3 - col4Gap * 2;
+  drawToolTile(s2c3, s2Row1Y, col4W, s2RowH, {
+    id: 'rename',
+    title: 'تغيير الاسم',
+    desc: 'تعديل اسم الروم بالفلتر',
+    accent: '#60A5FA',
+  }, false);
+  drawToolTile(s2c3, s2Row2Y, col4W, s2RowH, {
+    id: 'limit',
+    title: 'حد الأعضاء',
+    desc: 'أقصى عدد متاح (0-99)',
+    accent: '#60A5FA',
+  }, false);
+
+  // Col 4: نقل الملكية
+  const s2c4 = padX;
+  drawToolTile(s2c4, s2Row1Y, col4W, s2RowH * 2 + 10, {
+    id: 'transfer',
+    title: 'نقل الملكية',
+    desc: 'تسليم إدارة الروم لعضو',
+    accent: '#FBBF24',
+  }, false);
+
+  // SECTION 3: Members Select Menu (3 columns: pairs stacked vertically)
   const sec3LabelY = 758;
-  drawSectionLabel('الصف الثالث · قائمة إدارة الأعضاء والصوت', 'تُفتح من القائمة المنسدلة الثانية', sec3LabelY, '#F87171');
-  const membersRow1: VoiceGuideTileSpec[] = [
-    { id: 'mute', title: 'ميوت عضو', desc: 'كتم المايك عن عضو داخل الروم', accent: '#FBBF24' },
-    { id: 'unmute', title: 'فك الميوت', desc: 'إعادة المايك للعضو المكتوم', accent: '#34D399' },
-    { id: 'kick', title: 'طرد عضو', desc: 'إخراج عضو من الروم فوراً', accent: '#FB923C' },
-  ];
-  for (let i = 0; i < 3; i++) {
-    const x = W - padX - (i + 1) * col3W - i * gapX;
-    drawToolTile(x, 782, col3W, 88, membersRow1[i], false);
-  }
+  drawSectionLabel('قائمة إدارة الأعضاء والصوت · كل إجراء وضده تحته', 'تُفتح من القائمة المنسدلة الثانية', sec3LabelY, '#F87171');
+  const s3Row1Y = 780;
+  const s3RowH = 82;
+  const s3Row2Y = s3Row1Y + s3RowH + 10;
 
-  const col2W = Math.floor((W - padX * 2 - gapX) / 2);
-  const membersRow2: VoiceGuideTileSpec[] = [
-    { id: 'ban', title: 'بلاك لست', desc: 'حظر عضو من رؤية أو دخول الروم مع طرده فوراً', accent: '#F87171' },
-    { id: 'unban', title: 'السماح للعضو (فك البلاك لست)', desc: 'رفع الحظر عن عضو والسماح له بالدخول مجدداً', accent: '#34D399' },
-  ];
-  for (let i = 0; i < 2; i++) {
-    const x = W - padX - (i + 1) * col2W - i * gapX;
-    drawToolTile(x, 882, col2W, 82, membersRow2[i], true);
-  }
+  // Col 1: ميوت عضو -> فك الميوت
+  drawToolTile(col1X, s3Row1Y, col3W, s3RowH, {
+    id: 'mute',
+    title: 'ميوت عضو',
+    desc: 'كتم المايك عن عضو بالروم',
+    accent: '#FBBF24',
+  }, false);
+  drawToolTile(col1X, s3Row2Y, col3W, s3RowH, {
+    id: 'unmute',
+    title: 'فك الميوت',
+    desc: 'إعادة المايك للعضو المكتوم',
+    accent: '#34D399',
+  }, false);
+
+  // Col 2: بلاك لست -> السماح للعضو
+  drawToolTile(col2X, s3Row1Y, col3W, s3RowH, {
+    id: 'ban',
+    title: 'بلاك لست (حظر)',
+    desc: 'منع العضو من دخول الروم',
+    accent: '#F87171',
+  }, false);
+  drawToolTile(col2X, s3Row2Y, col3W, s3RowH, {
+    id: 'unban',
+    title: 'السماح للعضو',
+    desc: 'فك البلاك لست والسماح بالدخول',
+    accent: '#34D399',
+  }, false);
+
+  // Col 3: طرد عضو
+  drawToolTile(col3X, s3Row1Y, col3W, s3RowH * 2 + 10, {
+    id: 'kick',
+    title: 'طرد عضو',
+    desc: 'إخراج عضو متواجد من الروم فوراً',
+    accent: '#FB923C',
+  }, false);
 
   // Footer
   const guildLabel = opts.guildName ? `${opts.guildName} · ` : '';
@@ -2266,7 +2348,7 @@ export async function renderTempVoiceRoomCardPng(
   ctx.font = '500 15px "TajawalMedium", "Tajawal", sans-serif';
   ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
   ctx.fillText(
-    `${guildLabel}VELOR ROLE · يُحذف الروم تلقائياً عند خروج الجميع · يُعاد إرسال اللوحة كل 5 دقائق`,
+    `${guildLabel}VELOR ROLE · يُحذف الروم عند خروج الجميع · تُعاد اللوحة أسفل الشات تلقائياً كل دقيقتين`,
     W / 2,
     H - 26,
   );

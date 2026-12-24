@@ -47,6 +47,7 @@ import {
   handleVoiceStateUpdate,
   refreshAllActiveVoiceRoomPanels,
   setupOrRefreshVoicePanel,
+  startVoicePanelAutoResendLoop,
 } from './voiceSystem.ts';
 import {
   downloadDiscordAttachmentSafe,
@@ -59,12 +60,18 @@ import {
   findPrivateRoleByOwner,
   getOrCreateGuildConfig,
   getStore,
+  hasMeaningfulGuildData,
   persistStore,
+  setStorePersistListener,
   upsertPrivateRole,
   type GuildConfig,
   type PrivateRoleRecord,
   type RoleMemberInfo,
 } from './store.ts';
+import {
+  restoreGuildFromDiscordBackup,
+  scheduleGuildBackupSync,
+} from './discordBackup.ts';
 import {
   extractDurationFromPrefixArgs,
   parseRoleDuration,
@@ -267,12 +274,14 @@ export async function applyDiscordRoleIcon(
     const buf = readLocalIconBuffer(iconUrlOrLocal);
     if (buf) {
       await discordRole.setIcon(buf).catch(() => null);
+      const cdnUrl = discordRole.iconURL({ extension: 'png', size: 256 });
+      if (cdnUrl) return cdnUrl;
     }
     return iconUrlOrLocal;
   }
   if (isSafeImageUrl(iconUrlOrLocal)) {
     await discordRole.setIcon(iconUrlOrLocal).catch(() => null);
-    return iconUrlOrLocal;
+    return discordRole.iconURL({ extension: 'png', size: 256 }) || iconUrlOrLocal;
   }
   return null;
 }
@@ -1024,6 +1033,7 @@ async function replyWithMembersCard(
 }
 
 export async function stopDiscordBot(preserveError = false): Promise<void> {
+  setStorePersistListener(null);
   if (globalBotState.__discordIntentWatcher) {
     clearInterval(globalBotState.__discordIntentWatcher);
     globalBotState.__discordIntentWatcher = null;
@@ -1084,10 +1094,23 @@ function attachBotHandlers(client: Client): void {
       }).catch(() => null);
     }
     for (const guild of client.guilds.cache.values()) {
+      await restoreGuildFromDiscordBackup(guild);
       await autoRecoverGuildPrivateRoles(guild);
       await cleanupOrphanedVoiceRooms(guild).catch(() => null);
     }
     await sweepExpiredPrivateRoles(client);
+    startVoicePanelAutoResendLoop(client);
+    setStorePersistListener((store) => {
+      for (const gid of Object.keys(store.guilds)) {
+        scheduleGuildBackupSync(gid, client);
+      }
+    });
+    for (const guild of client.guilds.cache.values()) {
+      const cfg = getOrCreateGuildConfig(guild.id);
+      if (hasMeaningfulGuildData(cfg)) {
+        scheduleGuildBackupSync(guild.id, client);
+      }
+    }
     try {
       await registerSlashCommands(client);
     } catch (err) {
