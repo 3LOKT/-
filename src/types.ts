@@ -142,6 +142,7 @@ export interface DashboardState {
     };
   };
   guilds: GuildSummary[];
+  guildConfigs?: Record<string, GuildConfig>;
   activeGuildId: string | null;
   activeGuild: {
     config: GuildConfig;

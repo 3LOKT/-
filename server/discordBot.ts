@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   ActionRowBuilder,
   AttachmentBuilder,
+  AuditLogEvent,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
@@ -522,20 +523,26 @@ export async function applyDiscordRoleColor(
   }
 
   let updatedSingleRole: Role = role;
-  try {
-    updatedSingleRole = await role.edit({
-      colors: {
-        primaryColor: safePrimaryInt,
-        secondaryColor: null,
-        tertiaryColor: null,
-      },
-    });
-  } catch (err) {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? (err as { code?: unknown }).code
-        : undefined;
-    if (code === 50013) throw err;
+  const shouldUseColorsObject =
+    guildSupportsDualColors(guild) || (role.colors?.secondaryColor ?? 0) !== 0;
+  if (shouldUseColorsObject) {
+    try {
+      updatedSingleRole = await role.edit({
+        colors: {
+          primaryColor: safePrimaryInt,
+          secondaryColor: null,
+          tertiaryColor: null,
+        },
+      });
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? (err as { code?: unknown }).code
+          : undefined;
+      if (code === 50013) throw err;
+      updatedSingleRole = await role.setColor(safePrimaryInt);
+    }
+  } else {
     updatedSingleRole = await role.setColor(safePrimaryInt);
   }
   await ensurePrivateRoleColorPriority(guild, updatedSingleRole);
@@ -872,6 +879,89 @@ function isPersonalRoleCandidate(role: Role, granterRoleId: string | null): bool
   return true;
 }
 
+export function buildVelorAuditReason(
+  baseReason: string,
+  ownerId: string,
+  expiresAt?: string | null,
+): string {
+  const parsedExp = expiresAt ? Date.parse(expiresAt) : 0;
+  const expMs = Number.isFinite(parsedExp) && parsedExp > 0 ? Math.floor(parsedExp) : 0;
+  const tag = `[VELOR o=${ownerId} exp=${expMs}]`;
+  const cleanBase = baseReason.replace(/\[VELOR[^\]]*\]/g, '').trim().slice(0, 440);
+  return `${cleanBase} ${tag}`.trim();
+}
+
+export function parseVelorAuditTag(
+  reason: string | null | undefined,
+): { ownerId: string; expMs: number } | null {
+  if (!reason) return null;
+  const m = reason.match(/\[VELOR\s+o=(\d{16,22})(?:\s+exp=(\d+))?\]/);
+  if (!m?.[1]) return null;
+  const expMs = m[2] ? Number.parseInt(m[2], 10) : 0;
+  return {
+    ownerId: m[1],
+    expMs: Number.isFinite(expMs) && expMs > 0 ? expMs : 0,
+  };
+}
+
+function buildMembersListFromRole(role: Role, ownerMember: GuildMember): RoleMemberInfo[] {
+  const list: RoleMemberInfo[] = Array.from(role.members.values())
+    .filter((m) => !m.user.bot)
+    .map((m) => ({
+      id: m.id,
+      username: m.user.username,
+      displayName: m.displayName,
+      avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
+    }));
+  if (!list.some((m) => m.id === ownerMember.id) && role.members.has(ownerMember.id)) {
+    list.unshift({
+      id: ownerMember.id,
+      username: ownerMember.user.username,
+      displayName: ownerMember.displayName,
+      avatarUrl: ownerMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+    });
+  }
+  list.sort((a, b) => {
+    if (a.id === ownerMember.id && b.id !== ownerMember.id) return -1;
+    if (b.id === ownerMember.id && a.id !== ownerMember.id) return 1;
+    return (a.displayName || a.username).localeCompare(b.displayName || b.username, 'ar');
+  });
+  return list;
+}
+
+function buildRecoveredRoleRecord(
+  guild: Guild,
+  role: Role,
+  ownerMember: GuildMember,
+  expiresMs = 0,
+): PrivateRoleRecord {
+  const primaryInt = role.colors?.primaryColor ?? role.color;
+  const secondaryInt = role.colors?.secondaryColor ?? null;
+  const primaryHex = primaryInt && primaryInt !== 0 ? intToHex(primaryInt) : '#4F8BFF';
+  const secondaryHex = secondaryInt && secondaryInt !== 0 ? intToHex(secondaryInt) : null;
+  const members = buildMembersListFromRole(role, ownerMember);
+  const expiresAt = expiresMs > 0 ? new Date(expiresMs).toISOString() : null;
+  return upsertPrivateRole({
+    roleId: role.id,
+    guildId: guild.id,
+    name: role.name,
+    primaryColor: primaryHex,
+    secondaryColor: secondaryHex,
+    colorLabel: secondaryHex ? `${primaryHex} + ${secondaryHex}` : primaryHex,
+    iconUrl: role.iconURL({ extension: 'png', size: 256 }),
+    ownerId: ownerMember.id,
+    ownerUsername: ownerMember.user.username,
+    ownerDisplayName: ownerMember.displayName,
+    ownerAvatarUrl: ownerMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+    members,
+    memberCount: Math.max(1, members.length),
+    expiresAt,
+    durationLabel: expiresAt ? 'مؤقت' : 'دائم',
+    updatedAt: new Date().toISOString(),
+    cardVersion: 1,
+  });
+}
+
 async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
   try {
     await guild.roles.fetch().catch(() => null);
@@ -882,16 +972,124 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
       supportsDualColor: guildSupportsDualColors(guild),
     });
 
+    const botId = guild.client.user?.id ?? null;
+
+    interface RoleAuditHints {
+      latestTag?: { ownerId: string; expMs: number; timestamp: number };
+      createdByBot?: boolean;
+      earliestBotAssigneeId?: string;
+      earliestBotAssignTs?: number;
+    }
+
+    const auditHints = new Map<string, RoleAuditHints>();
+    const ensureHints = (rid: string): RoleAuditHints => {
+      let h = auditHints.get(rid);
+      if (!h) {
+        h = {};
+        auditHints.set(rid, h);
+      }
+      return h;
+    };
+    const recordTag = (rid: string, tag: { ownerId: string; expMs: number }, ts: number) => {
+      const h = ensureHints(rid);
+      if (!h.latestTag || ts >= h.latestTag.timestamp) {
+        h.latestTag = { ...tag, timestamp: ts };
+      }
+    };
+
+    // Inspect Discord Audit Logs (gracefully skipped if ViewAuditLog is disabled)
+    const [createLogs, updateLogs, memberRoleLogs] = await Promise.all([
+      guild.fetchAuditLogs({ limit: 100, type: AuditLogEvent.RoleCreate }).catch(() => null),
+      guild.fetchAuditLogs({ limit: 100, type: AuditLogEvent.RoleUpdate }).catch(() => null),
+      guild.fetchAuditLogs({ limit: 100, type: AuditLogEvent.MemberRoleUpdate }).catch(() => null),
+    ]);
+
+    if (createLogs) {
+      for (const entry of createLogs.entries.values()) {
+        const rid = entry.targetId;
+        if (!rid) continue;
+        const h = ensureHints(rid);
+        const reasonStr = entry.reason || '';
+        if (
+          (botId && entry.executorId === botId) ||
+          /Private VIP Role|VIP Roles Dashboard|\[VELOR/i.test(reasonStr)
+        ) {
+          h.createdByBot = true;
+        }
+        const tag = parseVelorAuditTag(entry.reason);
+        if (tag) recordTag(rid, tag, entry.createdTimestamp);
+      }
+    }
+
+    if (updateLogs) {
+      for (const entry of updateLogs.entries.values()) {
+        const rid = entry.targetId;
+        if (!rid) continue;
+        const tag = parseVelorAuditTag(entry.reason);
+        if (tag) {
+          const h = ensureHints(rid);
+          h.createdByBot = true;
+          recordTag(rid, tag, entry.createdTimestamp);
+        }
+      }
+    }
+
+    if (memberRoleLogs) {
+      for (const entry of memberRoleLogs.entries.values()) {
+        const targetUid = entry.targetId;
+        if (!targetUid) continue;
+        const addedRolesChange = entry.changes.find((c) => c.key === '$add');
+        const addedList = Array.isArray(addedRolesChange?.new)
+          ? (addedRolesChange.new as Array<{ id?: string }>)
+          : [];
+        const tag = parseVelorAuditTag(entry.reason);
+        for (const roleRef of addedList) {
+          if (!roleRef?.id) continue;
+          const h = ensureHints(roleRef.id);
+          if (tag) {
+            h.createdByBot = true;
+            recordTag(roleRef.id, tag, entry.createdTimestamp);
+          }
+          if (botId && entry.executorId === botId) {
+            h.createdByBot = true;
+            if (
+              h.earliestBotAssignTs === undefined ||
+              entry.createdTimestamp < h.earliestBotAssignTs
+            ) {
+              h.earliestBotAssignTs = entry.createdTimestamp;
+              h.earliestBotAssigneeId = targetUid;
+            }
+          }
+        }
+      }
+    }
+
     for (const role of guild.roles.cache.values()) {
       if (guildCfg.privateRoles[role.id]) continue;
       if (!isPersonalRoleCandidate(role, guildCfg.granterRoleId)) continue;
 
+      const hints = auditHints.get(role.id);
       const holders = Array.from(role.members.values()).filter((m) => !m.user.bot);
-      if (holders.length === 0) continue;
-
-      const isRoleOfName = /^role\s+of\s+/i.test(role.name);
       let ownerMember: GuildMember | null = null;
-      if (isRoleOfName) {
+      let recoveredExpMs = 0;
+
+      // 1. Authoritative [VELOR o=... exp=...] audit tag
+      if (hints?.latestTag) {
+        recoveredExpMs = hints.latestTag.expMs;
+        ownerMember =
+          guild.members.cache.get(hints.latestTag.ownerId) ??
+          (await guild.members.fetch(hints.latestTag.ownerId).catch(() => null));
+        if (ownerMember?.user.bot) ownerMember = null;
+      }
+
+      // 2. Bot-created role without tag -> earliest bot-assigned member who holds the role
+      if (!ownerMember && hints?.createdByBot && hints.earliestBotAssigneeId) {
+        const candidate = holders.find((m) => m.id === hints.earliestBotAssigneeId) ?? null;
+        if (candidate) ownerMember = candidate;
+      }
+
+      // 3. Explicit "role of <name>" naming match
+      if (!ownerMember && /^role\s+of\s+/i.test(role.name)) {
         const targetName = role.name.replace(/^role\s+of\s+/i, '').trim().toLowerCase();
         ownerMember =
           holders.find(
@@ -900,41 +1098,132 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
               m.user.username.toLowerCase() === targetName ||
               (m.user.globalName ? m.user.globalName.toLowerCase() === targetName : false),
           ) ?? (holders.length === 1 ? holders[0] : null);
-      } else if (holders.length === 1 && role.color !== 0) {
+      }
+
+      // 4. Single non-bot holder (colored, custom-icon, or created by bot)
+      const primaryColorInt = role.colors?.primaryColor ?? role.color;
+      if (
+        !ownerMember &&
+        holders.length === 1 &&
+        (hints?.createdByBot || primaryColorInt !== 0 || Boolean(role.icon))
+      ) {
         ownerMember = holders[0];
       }
 
-      // Never guess holders[0] when multiple members hold an unlinked role —
-      // otherwise a non-owner member could gain edit access after a restart.
       if (!ownerMember) continue;
 
-      const colorHex = role.color ? intToHex(role.color) : '#4F8BFF';
-      upsertPrivateRole({
-        roleId: role.id,
-        guildId: guild.id,
-        name: role.name,
-        primaryColor: colorHex,
-        secondaryColor: null,
-        colorLabel: colorHex,
-        iconUrl: role.iconURL({ extension: 'png', size: 256 }),
-        ownerId: ownerMember.id,
-        ownerUsername: ownerMember.user.username,
-        ownerDisplayName: ownerMember.displayName,
-        ownerAvatarUrl: ownerMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
-        members: holders.map((m) => ({
-          id: m.id,
-          username: m.user.username,
-          displayName: m.displayName,
-          avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
-        })),
-        memberCount: holders.length,
-        updatedAt: new Date().toISOString(),
-        cardVersion: 1,
-      });
+      buildRecoveredRoleRecord(guild, role, ownerMember, recoveredExpMs);
     }
   } catch (err) {
     console.error('Auto-recover guild private roles warning:', err);
   }
+}
+
+async function recoverPrivateRoleForInteraction(
+  guild: Guild,
+  roleId: string,
+  interaction?: {
+    user?: { id: string };
+    message?: {
+      interactionMetadata?: { user?: { id: string } | null } | null;
+      fetchReference?: () => Promise<Message>;
+    } | null;
+  },
+  options?: { fastOnly?: boolean },
+): Promise<PrivateRoleRecord | null> {
+  const direct = findPrivateRoleById(guild.id, roleId);
+  if (direct) return direct;
+
+  if (!options?.fastOnly) {
+    await autoRecoverGuildPrivateRoles(guild);
+    const afterScan = findPrivateRoleById(guild.id, roleId);
+    if (afterScan) return afterScan;
+  }
+
+  const guildCfg = getOrCreateGuildConfig(guild.id);
+  const discordRole =
+    guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
+  if (!discordRole || !isPersonalRoleCandidate(discordRole, guildCfg.granterRoleId)) {
+    return null;
+  }
+
+  if (!options?.fastOnly) {
+    await guild.members.fetch({ time: 4000 }).catch(() => null);
+  }
+
+  const holders = Array.from(discordRole.members.values()).filter((m) => !m.user.bot);
+  let verifiedOwner: GuildMember | null = null;
+  let recoveredExpMs = 0;
+
+  if (options?.fastOnly) {
+    const [createLogs, memberRoleLogs] = await Promise.race([
+      Promise.all([
+        guild.fetchAuditLogs({ limit: 25, type: AuditLogEvent.RoleCreate }).catch(() => null),
+        guild.fetchAuditLogs({ limit: 25, type: AuditLogEvent.MemberRoleUpdate }).catch(() => null),
+      ]),
+      new Promise<[null, null]>((resolve) => setTimeout(() => resolve([null, null]), 1100)),
+    ]);
+    if (createLogs) {
+      for (const entry of createLogs.entries.values()) {
+        if (entry.targetId !== roleId) continue;
+        const tag = parseVelorAuditTag(entry.reason);
+        if (tag) {
+          recoveredExpMs = tag.expMs;
+          verifiedOwner =
+            guild.members.cache.get(tag.ownerId) ??
+            (await guild.members.fetch(tag.ownerId).catch(() => null));
+          break;
+        }
+      }
+    }
+    if (!verifiedOwner && memberRoleLogs) {
+      for (const entry of memberRoleLogs.entries.values()) {
+        const tag = parseVelorAuditTag(entry.reason);
+        if (!tag) continue;
+        const addedRolesChange = entry.changes.find((c) => c.key === '$add');
+        const addedList = Array.isArray(addedRolesChange?.new)
+          ? (addedRolesChange.new as Array<{ id?: string }>)
+          : [];
+        if (addedList.some((r) => r?.id === roleId)) {
+          recoveredExpMs = tag.expMs;
+          verifiedOwner =
+            guild.members.cache.get(tag.ownerId) ??
+            (await guild.members.fetch(tag.ownerId).catch(() => null));
+          break;
+        }
+      }
+    }
+  }
+
+  const fetchIfHoldsRole = async (uid: string | undefined | null): Promise<GuildMember | null> => {
+    if (!uid) return null;
+    const m = guild.members.cache.get(uid) ?? (await guild.members.fetch(uid).catch(() => null));
+    if (!m || m.user.bot) return null;
+    if (m.roles.cache.has(roleId) || holders.some((h) => h.id === m.id)) return m;
+    return null;
+  };
+
+  if (!verifiedOwner && holders.length === 1) {
+    verifiedOwner = holders[0];
+  } else if (!verifiedOwner && interaction?.message) {
+    const slashMetaUserId = interaction.message.interactionMetadata?.user?.id;
+    verifiedOwner = await fetchIfHoldsRole(slashMetaUserId);
+    if (!verifiedOwner && typeof interaction.message.fetchReference === 'function') {
+      const refMsg = await interaction.message.fetchReference().catch(() => null);
+      if (refMsg) {
+        const refContent = refMsg.content.trim();
+        const mentionedUser = refMsg.mentions.users.first();
+        if (mentionedUser) {
+          verifiedOwner = await fetchIfHoldsRole(mentionedUser.id);
+        } else if (!/<@!?\d{16,22}>/.test(refContent)) {
+          verifiedOwner = await fetchIfHoldsRole(refMsg.author.id);
+        }
+      }
+    }
+  }
+
+  if (!verifiedOwner) return null;
+  return buildRecoveredRoleRecord(guild, discordRole, verifiedOwner, recoveredExpMs);
 }
 
 function findHeldNonOwnedPrivateRole(guild: Guild, userId: string): PrivateRoleRecord | null {
@@ -996,30 +1285,7 @@ async function findOrRecoverPrivateRoleByOwner(
   const best = candidates[0];
   if (!best) return null;
 
-  const holders = Array.from(best.members.values()).filter((m) => !m.user.bot);
-  const colorHex = best.color ? intToHex(best.color) : '#4F8BFF';
-  return upsertPrivateRole({
-    roleId: best.id,
-    guildId: guild.id,
-    name: best.name,
-    primaryColor: colorHex,
-    secondaryColor: null,
-    colorLabel: colorHex,
-    iconUrl: best.iconURL({ extension: 'png', size: 256 }),
-    ownerId: member.id,
-    ownerUsername: member.user.username,
-    ownerDisplayName: member.displayName,
-    ownerAvatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
-    members: holders.map((m) => ({
-      id: m.id,
-      username: m.user.username,
-      displayName: m.displayName,
-      avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
-    })),
-    memberCount: Math.max(1, holders.length),
-    updatedAt: new Date().toISOString(),
-    cardVersion: 1,
-  });
+  return buildRecoveredRoleRecord(guild, best, member, 0);
 }
 
 function buildSlashCommands() {
@@ -1139,15 +1405,6 @@ function buildSlashCommands() {
       )
       .addUserOption((opt) =>
         opt.setName('المالك').setDescription('مالك الرول الرسمي').setRequired(true),
-      ),
-    new SlashCommandBuilder()
-      .setName('تغيير-صورة')
-      .setDescription('تغيير أو إزالة صورة رولك الخاص بالرفع مباشرة من جهازك (بدون رابط)')
-      .addAttachmentOption((opt) =>
-        opt
-          .setName('الصورة')
-          .setDescription('اختر صورة من جهازك (اتركه فارغاً لإزالة الصورة المخصصة)')
-          .setRequired(false),
       ),
     new SlashCommandBuilder()
       .setName('رولي')
@@ -1498,53 +1755,14 @@ function attachBotHandlers(client: Client): void {
       supportsDualColor: guildSupportsDualColors(message.guild),
     });
 
-    let repliedToBotCardRoleId: string | null = null;
-    if (message.reference?.messageId) {
-      const refId = message.reference.messageId;
-      const refEntry = Array.from(messageRefs.entries()).find(
-        ([, r]) => r.messageId === refId,
-      );
-      if (refEntry) {
-        repliedToBotCardRoleId = refEntry[0];
-      } else {
-        const persistedMatch = Object.values(guildCfg.privateRoles).find(
-          (pr) => pr.lastCardMessage?.messageId === refId,
-        );
-        if (persistedMatch) {
-          repliedToBotCardRoleId = persistedMatch.roleId;
-        }
-      }
-    }
-
-    const compact = content.replace(/\s+/g, '');
-    const isDirectImageCmd =
-      message.attachments.size > 0 &&
-      (compact === '!رولي' ||
-        compact === 'رولي!' ||
-        compact === '!صورة' ||
-        compact === 'صورة!' ||
-        compact === '!صوره' ||
-        compact === 'صوره!' ||
-        compact === '!icon');
-
-    if (
-      message.attachments.size > 0 &&
-      (hasPendingUpload || isDirectImageCmd || (Boolean(repliedToBotCardRoleId) && compact === ''))
-    ) {
+    if (message.attachments.size > 0 && hasPendingUpload && pendingUpload) {
       const imgAtt = message.attachments.find(
         (att) =>
           (att.contentType && att.contentType.startsWith('image/')) ||
           /\.(png|jpe?g|webp|gif)$/i.test(att.name || ''),
       );
       if (imgAtt) {
-        const targetRoleId =
-          pendingUpload?.roleId ??
-          repliedToBotCardRoleId ??
-          (await findOrRecoverPrivateRoleByOwner(message.guild, message.author.id))?.roleId ??
-          null;
-        const record = targetRoleId
-          ? findPrivateRoleById(message.guild.id, targetRoleId)
-          : null;
+        const record = findPrivateRoleById(message.guild.id, pendingUpload.roleId);
         if (record && record.ownerId === message.author.id) {
           const discordRole = await message.guild.roles.fetch(record.roleId).catch(() => null);
           if (discordRole && !discordRole.editable) {
@@ -1578,32 +1796,6 @@ function attachBotHandlers(client: Client): void {
           await refreshTrackedRoleMessage(message.guild, updated);
           await sendRoleCardReply(message, message.guild, updated);
           return;
-        }
-        if (record && record.ownerId !== message.author.id) {
-          if (repliedToBotCardRoleId || isDirectImageCmd) {
-            const ownerMember = await message.guild.members.fetch(record.ownerId).catch(() => null);
-            const ownerName = ownerMember?.displayName || record.ownerDisplayName || record.ownerUsername;
-            await replyWithNoticeCard(message, {
-              title: 'التعديل لمالك الرول فقط',
-              subtitle: record.name,
-              message: `هذا الرول مملوك لـ ${ownerName}، وتعديل الصورة والإعدادات مخصص لمالك الرول الأساسي فقط.`,
-              tone: 'warning',
-              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
-        } else if (!record && isDirectImageCmd) {
-          const held = findHeldNonOwnedPrivateRole(message.guild, message.author.id);
-          if (held) {
-            await replyWithNoticeCard(message, {
-              title: 'التعديل لمالك الرول فقط',
-              subtitle: held.name,
-              message: `أنت تحمل رول ${held.name} المملوك لـ ${held.ownerDisplayName || held.ownerUsername}، لكن تعديل الصورة مخصص لمالك الرول الأساسي فقط.`,
-              tone: 'warning',
-              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
         }
       }
     }
@@ -2148,8 +2340,17 @@ function attachBotHandlers(client: Client): void {
         return;
       }
 
-      await toMember.roles.add(discordRole);
-      await fromMember.roles.remove(discordRole).catch(() => null);
+      const transferAuditReason = buildVelorAuditReason(
+        `Private VIP role transferred from ${fromMember.user.username} to ${toMember.user.username}`,
+        toMember.id,
+        sourceRole.expiresAt,
+      );
+      if (!toMember.roles.cache.has(discordRole.id)) {
+        await toMember.roles.add(discordRole, transferAuditReason);
+      } else {
+        await discordRole.edit({ name: discordRole.name, reason: transferAuditReason }).catch(() => null);
+      }
+      await fromMember.roles.remove(discordRole, transferAuditReason).catch(() => null);
 
       const transferred = upsertPrivateRole({
         ...sourceRole,
@@ -2478,13 +2679,18 @@ function attachBotHandlers(client: Client): void {
     const roleName = (extraName || `role of ${ownerDefaultName}`).slice(0, 80);
 
     try {
+      const roleAuditReason = buildVelorAuditReason(
+        `Private VIP Role (${durationExtraction.result.durationLabel}) granted by ${message.author.username} to ${targetMember.user.username}`,
+        targetMember.id,
+        durationExtraction.result.expiresAt,
+      );
       const createdRole = await message.guild.roles.create({
         name: roleName,
         colors: { primaryColor: hexToInt('#4F8BFF') },
-        reason: `Private VIP Role (${durationExtraction.result.durationLabel}) granted by ${message.author.username} to ${targetMember.user.username}`,
+        reason: roleAuditReason,
       });
       await ensurePrivateRoleColorPriority(message.guild, createdRole);
-      await targetMember.roles.add(createdRole);
+      await targetMember.roles.add(createdRole, roleAuditReason);
 
       const record = upsertPrivateRole({
         roleId: createdRole.id,
@@ -3034,8 +3240,17 @@ function attachBotHandlers(client: Client): void {
             return;
           }
 
-          await toMember.roles.add(discordRole);
-          await fromMember.roles.remove(discordRole).catch(() => null);
+          const transferAuditReason = buildVelorAuditReason(
+            `Private VIP role transferred via /نقل-ملكية from ${fromMember.user.username} to ${toMember.user.username}`,
+            toMember.id,
+            sourceRole.expiresAt,
+          );
+          if (!toMember.roles.cache.has(discordRole.id)) {
+            await toMember.roles.add(discordRole, transferAuditReason);
+          } else {
+            await discordRole.edit({ name: discordRole.name, reason: transferAuditReason }).catch(() => null);
+          }
+          await fromMember.roles.remove(discordRole, transferAuditReason).catch(() => null);
 
           const transferred = upsertPrivateRole({
             ...sourceRole,
@@ -3304,10 +3519,15 @@ function attachBotHandlers(client: Client): void {
           const rawPrimaryInt = hexToInt(primaryHex);
           const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
 
+          const roleAuditReason = buildVelorAuditReason(
+            `Private VIP Role (${parsedDuration.durationLabel}) owned by ${ownerUser.username}`,
+            ownerUser.id,
+            parsedDuration.expiresAt,
+          );
           const createdRole = await guild.roles.create({
             name: roleName,
             colors: { primaryColor: safePrimaryInt },
-            reason: `Private VIP Role (${parsedDuration.durationLabel}) owned by ${ownerUser.username}`,
+            reason: roleAuditReason,
           });
           await ensurePrivateRoleColorPriority(guild, createdRole);
 
@@ -3342,7 +3562,7 @@ function attachBotHandlers(client: Client): void {
             finalIconUrl = await applyDiscordRoleIcon(createdRole, iconInput);
           }
 
-          await ownerMember.roles.add(createdRole);
+          await ownerMember.roles.add(createdRole, roleAuditReason);
 
           const record = upsertPrivateRole({
             roleId: createdRole.id,
@@ -3439,8 +3659,15 @@ function attachBotHandlers(client: Client): void {
               return;
             }
           }
+          const linkAuditReason = buildVelorAuditReason(
+            `Private VIP role linked via /ربط-رول to ${ownerUser.username}`,
+            ownerUser.id,
+            null,
+          );
           if (!ownerMember.roles.cache.has(fullRole.id)) {
-            await ownerMember.roles.add(fullRole);
+            await ownerMember.roles.add(fullRole, linkAuditReason);
+          } else {
+            await fullRole.edit({ name: fullRole.name, reason: linkAuditReason }).catch(() => null);
           }
           await ensurePrivateRoleColorPriority(guild, fullRole);
 
@@ -3472,95 +3699,6 @@ function attachBotHandlers(client: Client): void {
           });
 
           await sendRoleCardReply(interaction, guild, record);
-          return;
-        }
-
-        if (cmd === 'تغيير-صورة' || cmd === 'set-role-icon') {
-          await interaction.deferReply({ ephemeral: true });
-          const ownedRole = await findOrRecoverPrivateRoleByOwner(guild, interaction.user.id);
-          if (!ownedRole) {
-            const held = findHeldNonOwnedPrivateRole(guild, interaction.user.id);
-            await replyWithNoticeCard(
-              interaction,
-              held
-                ? {
-                    title: 'التعديل لمالك الرول فقط',
-                    subtitle: held.name,
-                    message: `أنت تحمل رول ${held.name} المملوك لـ ${held.ownerDisplayName || held.ownerUsername}، لكن تعديل الصورة مخصص لمالك الرول الأساسي فقط.`,
-                    tone: 'warning',
-                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-                  }
-                : {
-                    title: 'ليس لديك رول خاص',
-                    subtitle: interaction.user.username,
-                    message: 'لا يوجد لديك رول خاص مسجل باسمك حالياً في هذا السيرفر.',
-                    tone: 'info',
-                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-                  },
-            );
-            return;
-          }
-          const discordRole = await guild.roles.fetch(ownedRole.roleId).catch(() => null);
-          if (!discordRole) {
-            await replyWithNoticeCard(interaction, {
-              title: 'تعذر العثور على الرول',
-              subtitle: ownedRole.name,
-              message: 'لم يتم العثور على الرول داخل إعدادات السيرفر.',
-              tone: 'error',
-              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
-          if (!discordRole.editable) {
-            const hierarchy = getBotHierarchyHint(guild, discordRole);
-            await replyWithNoticeCard(interaction, {
-              title: hierarchy.title,
-              subtitle: ownedRole.name,
-              message: hierarchy.message,
-              tone: 'error',
-              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
-
-          const imageAttachment =
-            interaction.options.getAttachment('الصورة') ??
-            interaction.options.getAttachment('image');
-          if (!imageAttachment) {
-            await applyDiscordRoleIcon(discordRole, null);
-            const updated = upsertPrivateRole({ ...ownedRole, iconUrl: null });
-            await refreshTrackedRoleMessage(guild, updated);
-            await replyWithNoticeCard(interaction, {
-              title: 'تمت إزالة الصورة المخصصة',
-              subtitle: updated.name,
-              message: 'تمت العودة إلى الأيقونة الافتراضية وتحديث بطاقة رولك بنجاح.',
-              tone: 'success',
-              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
-
-          const saved = await downloadDiscordAttachmentSafe(imageAttachment.url);
-          if (!saved) {
-            await replyWithNoticeCard(interaction, {
-              title: 'ملف غير صالح',
-              subtitle: ownedRole.name,
-              message: 'يرجى رفع صورة صالحة بصيغة PNG أو JPG أو WEBP أو GIF وبحجم أقل من 3 ميجابايت.',
-              tone: 'error',
-              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
-          await discordRole.setIcon(saved.buffer).catch(() => null);
-          const updated = upsertPrivateRole({ ...ownedRole, iconUrl: saved.iconUrl });
-          await refreshTrackedRoleMessage(guild, updated);
-          await replyWithNoticeCard(interaction, {
-            title: 'تم تحديث صورة الرول',
-            subtitle: updated.name,
-            message: 'تم رفع الصورة الجديدة وتطبيقها على الرول وتحديث البطاقة بنجاح.',
-            tone: 'success',
-            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-          });
           return;
         }
 
@@ -3675,8 +3813,56 @@ function attachBotHandlers(client: Client): void {
         }
 
         const roleId = targetId;
-        const record = findPrivateRoleById(guild.id, roleId);
+        const isModalButton =
+          action === 'pr_rename' || action === 'pr_color' || action === 'pr_icon_url';
+        const record = await recoverPrivateRoleForInteraction(
+          guild,
+          roleId,
+          interaction,
+          isModalButton ? { fastOnly: true } : undefined,
+        );
         if (!record) {
+          if (action === 'pr_members' || action === 'pr_members_prev' || action === 'pr_members_next') {
+            const rawRole = await guild.roles.fetch(roleId).catch(() => null);
+            if (rawRole) {
+              if (action === 'pr_members') await interaction.deferReply();
+              else await interaction.deferUpdate();
+              await guild.members.fetch({ time: 4000 }).catch(() => null);
+              const rawMembers: RoleMemberInfo[] = Array.from(rawRole.members.values())
+                .filter((m) => !m.user.bot)
+                .map((m) => ({
+                  id: m.id,
+                  username: m.user.username,
+                  displayName: m.displayName,
+                  avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                }));
+              const pInt = rawRole.colors?.primaryColor ?? rawRole.color;
+              const sInt = rawRole.colors?.secondaryColor ?? null;
+              const pHex = pInt ? intToHex(pInt) : '#4F8BFF';
+              const sHex = sInt && sInt !== 0 ? intToHex(sInt) : null;
+              const tempViewRecord: PrivateRoleRecord = {
+                roleId: rawRole.id,
+                guildId: guild.id,
+                name: rawRole.name,
+                primaryColor: pHex,
+                secondaryColor: sHex,
+                colorLabel: pHex,
+                iconUrl: rawRole.iconURL({ extension: 'png', size: 256 }),
+                ownerId: rawMembers[0]?.id ?? '',
+                ownerUsername: rawMembers[0]?.username ?? guild.name,
+                ownerDisplayName: rawMembers[0]?.displayName ?? rawRole.name,
+                ownerAvatarUrl: rawMembers[0]?.avatarUrl ?? guild.iconURL({ extension: 'png', size: 128 }),
+                members: rawMembers,
+                memberCount: rawMembers.length,
+                updatedAt: new Date().toISOString(),
+                cardVersion: 1,
+              };
+              const requestedPage =
+                action === 'pr_members' ? 1 : Number.parseInt(extraArg || '1', 10) || 1;
+              await replyWithMembersCard(interaction, tempViewRecord, requestedPage, false);
+              return;
+            }
+          }
           await replyWithNoticeCard(
             interaction,
             {
@@ -3745,7 +3931,7 @@ function attachBotHandlers(client: Client): void {
             .setLabel('اسم الرول الجديد')
             .setStyle(TextInputStyle.Short)
             .setMaxLength(80)
-            .setValue(record.name)
+            .setValue((record.name || '').trim().slice(0, 80) || 'role')
             .setRequired(true);
           modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input));
           await interaction.showModal(modal);
@@ -3756,19 +3942,20 @@ function attachBotHandlers(client: Client): void {
           const canUseDual = guildSupportsDualColors(guild);
           const modal = new ModalBuilder()
             .setCustomId(`pr_color_modal:${roleId}`)
-            .setTitle('تغيير لون الرول (هيكس أو وصف عربي)');
+            .setTitle('تغيير لون الرول');
           const input = new TextInputBuilder()
             .setCustomId('new_color')
             .setLabel(
               canUseDual
-                ? 'هيكس أو وصف (أبيض مزرق / أحمر مسود لامع / لونين)'
-                : 'هيكس أو لون واحد (مثل: أبيض مزرق، أحمر مسود لامع)',
+                ? 'كود هيكس أو اسم اللون أو لونين'
+                : 'كود هيكس أو اسم اللون المطلوب',
             )
             .setStyle(TextInputStyle.Short)
+            .setMaxLength(100)
             .setPlaceholder(
               canUseDual
-                ? 'مثال: أبيض مزرق، أحمر مسود لامع، أو أحمر وأبيض'
-                : 'مثال: #FF2A4B أو أبيض مزرق أو أحمر مسود لامع',
+                ? 'مثال: #FF0000 أو أبيض مزرق أو أحمر وأبيض'
+                : 'مثال: #FF0000 أو أبيض مزرق أو أحمر مسود لامع',
             )
             .setRequired(true);
           modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input));
@@ -3802,8 +3989,8 @@ function attachBotHandlers(client: Client): void {
               title: 'تغيير صورة الرول',
               subtitle: record.name,
               message: hasMsgIntent
-                ? 'أرسل الصورة الآن في هذه القناة (بدون رابط) خلال 5 دقائق وسيتم تعيينها للرول وتحديث البطاقة فوراً — أو استخدم /تغيير-صورة.'
-                : 'ارفع الصورة مباشرة باستخدام أمر /تغيير-صورة، أو أدخل رابطاً أو أزل الصورة من الأزرار بالأسفل.',
+                ? 'أرسل الصورة الآن في هذه القناة (بدون رابط) خلال 5 دقائق وسيتم تعيينها للرول وتحديث البطاقة فوراً — أو استخدم الأزرار بالأسفل.'
+                : 'اضغط على «إدخال رابط (اختياري)» لإضافة رابط صورة مباشر أو «إزالة الصورة» للعودة للافتراضية.',
               tone: 'info',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             },
@@ -3984,7 +4171,7 @@ function attachBotHandlers(client: Client): void {
         }
         const [modalType, roleId] = interaction.customId.split(':');
         if (!roleId) return;
-        const record = findPrivateRoleById(guild.id, roleId);
+        const record = await recoverPrivateRoleForInteraction(guild, roleId, interaction);
         if (!record || interaction.user.id !== record.ownerId) {
           await replyWithNoticeCard(
             interaction,
@@ -4215,7 +4402,7 @@ function attachBotHandlers(client: Client): void {
         }
         const [menuType, roleId] = interaction.customId.split(':');
         if (menuType === 'pr_remove_user_select' && roleId) {
-          const record = findPrivateRoleById(guild.id, roleId);
+          const record = await recoverPrivateRoleForInteraction(guild, roleId, interaction);
           if (!record || interaction.user.id !== record.ownerId) {
             await replyWithNoticeCard(
               interaction,
@@ -4301,7 +4488,7 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (menuType !== 'pr_give_select' || !roleId) return;
-        const record = findPrivateRoleById(guild.id, roleId);
+        const record = await recoverPrivateRoleForInteraction(guild, roleId, interaction);
         if (!record || interaction.user.id !== record.ownerId) {
           await replyWithNoticeCard(
             interaction,
@@ -4414,7 +4601,7 @@ function attachBotHandlers(client: Client): void {
         }
         const [menuType, roleId] = interaction.customId.split(':');
         if (menuType !== 'pr_remove_select' || !roleId) return;
-        const record = findPrivateRoleById(guild.id, roleId);
+        const record = await recoverPrivateRoleForInteraction(guild, roleId, interaction);
         if (!record || interaction.user.id !== record.ownerId) {
           await replyWithNoticeCard(
             interaction,

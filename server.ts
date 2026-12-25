@@ -23,6 +23,7 @@ import {
 import {
   applyDiscordRoleColor,
   applyDiscordRoleIcon,
+  buildVelorAuditReason,
   deleteAllServerRoles,
   deleteSingleServerRole,
   ensureBotConnected,
@@ -451,6 +452,7 @@ app.get('/api/dashboard/state', async (req, res) => {
       inviteUrl: buildBotInviteUrl(),
     },
     guilds,
+    guildConfigs: store.guilds,
     activeGuildId,
     activeGuild: activeGuildData,
     sandboxRole: store.sandboxRole,
@@ -620,6 +622,12 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
     let discordRole = existingRoleId ? await liveGuild.roles.fetch(existingRoleId).catch(() => null) : null;
     const parsedColor = parseRoleColorInput(colorInput || '#4F8BFF');
 
+    const roleAuditReason = buildVelorAuditReason(
+      `VIP Roles Dashboard (${parsedDuration.durationLabel}) for ${ownerMember.user.username}`,
+      ownerMember.id,
+      parsedDuration.expiresAt,
+    );
+
     if (!discordRole) {
       if (!parsedColor.valid) {
         res.status(400).json({ error: parsedColor.error || 'لون غير صالح.' });
@@ -644,7 +652,7 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
       discordRole = await liveGuild.roles.create({
         name: finalRoleName,
         colors: { primaryColor: safePrimaryInt },
-        reason: `Created via VIP Roles Dashboard for ${ownerMember.user.username}`,
+        reason: roleAuditReason,
       });
       await ensurePrivateRoleColorPriority(liveGuild, discordRole);
       if (parsedColor.secondaryHex) {
@@ -663,10 +671,12 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
       if (iconUrl && isSafeImageUrl(iconUrl)) {
         await applyDiscordRoleIcon(discordRole, iconUrl);
       }
+    } else if (ownerMember.roles.cache.has(discordRole.id)) {
+      await discordRole.edit({ name: discordRole.name, reason: roleAuditReason }).catch(() => null);
     }
 
     if (!ownerMember.roles.cache.has(discordRole.id)) {
-      await ownerMember.roles.add(discordRole);
+      await ownerMember.roles.add(discordRole, roleAuditReason);
     }
 
     const primaryInt = discordRole.colors?.primaryColor ?? discordRole.color;
@@ -775,6 +785,7 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
       updated.name = cleanName;
     }
 
+    let durationChanged = false;
     if (typeof durationInput === 'string' && durationInput.trim()) {
       const parsedDuration = parseRoleDuration(durationInput.trim());
       if (!parsedDuration.valid) {
@@ -783,6 +794,7 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
       }
       updated.expiresAt = parsedDuration.expiresAt;
       updated.durationLabel = parsedDuration.durationLabel;
+      durationChanged = true;
     }
 
     if (typeof colorInput === 'string' && colorInput.trim()) {
@@ -818,16 +830,30 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
     if (ownerId && ownerId !== existing.ownerId) {
       const newOwner = await liveGuild.members.fetch(ownerId);
       const oldOwner = await liveGuild.members.fetch(existing.ownerId).catch(() => null);
+      const transferAuditReason = buildVelorAuditReason(
+        `Private VIP role transferred via Dashboard to ${newOwner.user.username}`,
+        newOwner.id,
+        updated.expiresAt,
+      );
       if (!newOwner.roles.cache.has(discordRole.id)) {
-        await newOwner.roles.add(discordRole);
+        await newOwner.roles.add(discordRole, transferAuditReason);
+      } else {
+        await discordRole.edit({ name: discordRole.name, reason: transferAuditReason }).catch(() => null);
       }
       if (oldOwner && oldOwner.roles.cache.has(discordRole.id)) {
-        await oldOwner.roles.remove(discordRole).catch(() => null);
+        await oldOwner.roles.remove(discordRole, transferAuditReason).catch(() => null);
       }
       updated.ownerId = newOwner.id;
       updated.ownerUsername = newOwner.user.username;
       updated.ownerDisplayName = newOwner.displayName;
       updated.ownerAvatarUrl = newOwner.user.displayAvatarURL({ extension: 'png', size: 128 });
+    } else if (durationChanged) {
+      const durationAuditReason = buildVelorAuditReason(
+        `Private VIP role duration updated via Dashboard (${updated.durationLabel || 'محدث'})`,
+        updated.ownerId,
+        updated.expiresAt,
+      );
+      await discordRole.edit({ name: discordRole.name, reason: durationAuditReason }).catch(() => null);
     }
 
     if (addMemberId) {
@@ -1245,12 +1271,61 @@ app.post('/api/backup/import', (req, res) => {
     for (const [gid, gcfg] of Object.entries(payload.guilds)) {
       if (gcfg && typeof gcfg === 'object' && gcfg.guildId === gid) {
         const existing = store.guilds[gid];
+        const mergedRoles: Record<string, PrivateRoleRecord> = {};
+        const cloudRoles = gcfg.privateRoles || {};
+        const localRoles = existing?.privateRoles || {};
+
+        for (const [rid, cloudRole] of Object.entries(cloudRoles)) {
+          if (cloudRole && typeof cloudRole === 'object') {
+            mergedRoles[rid] = cloudRole;
+          }
+        }
+        for (const [rid, localRole] of Object.entries(localRoles)) {
+          const cloudRole = mergedRoles[rid];
+          if (!cloudRole) {
+            mergedRoles[rid] = localRole;
+          } else {
+            mergedRoles[rid] = {
+              ...cloudRole,
+              ...localRole,
+              expiresAt: localRole.expiresAt ?? cloudRole.expiresAt ?? null,
+              durationLabel: localRole.durationLabel ?? cloudRole.durationLabel ?? null,
+              colorLabel:
+                localRole.colorLabel && !localRole.colorLabel.startsWith('#')
+                  ? localRole.colorLabel
+                  : cloudRole.colorLabel || localRole.colorLabel,
+              lastCardMessage: localRole.lastCardMessage ?? cloudRole.lastCardMessage ?? null,
+              members: localRole.members.length > 0 ? localRole.members : cloudRole.members || [],
+            };
+          }
+        }
+
         store.guilds[gid] = {
           ...gcfg,
-          privateRoles: {
-            ...(gcfg.privateRoles || {}),
-            ...(existing?.privateRoles || {}),
-          },
+          ...(existing || {}),
+          granterRoleId: existing?.granterRoleId || gcfg.granterRoleId || null,
+          granterRoleName: existing?.granterRoleName || gcfg.granterRoleName || null,
+          commandPrefix:
+            existing?.commandPrefix && existing.commandPrefix !== '!رولي'
+              ? existing.commandPrefix
+              : gcfg.commandPrefix || existing?.commandPrefix || '!رولي',
+          blockedNameWords:
+            existing?.blockedNameWords && existing.blockedNameWords.length > 0
+              ? existing.blockedNameWords
+              : gcfg.blockedNameWords || [],
+          transferAllowedUserIds:
+            existing?.transferAllowedUserIds && existing.transferAllowedUserIds.length > 0
+              ? existing.transferAllowedUserIds
+              : gcfg.transferAllowedUserIds || [],
+          transferAllowedRoleIds:
+            existing?.transferAllowedRoleIds && existing.transferAllowedRoleIds.length > 0
+              ? existing.transferAllowedRoleIds
+              : gcfg.transferAllowedRoleIds || [],
+          voiceConfig:
+            existing?.voiceConfig?.hubChannelId
+              ? existing.voiceConfig
+              : gcfg.voiceConfig || existing?.voiceConfig,
+          privateRoles: mergedRoles,
         };
       }
     }

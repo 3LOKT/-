@@ -95,6 +95,43 @@
           "type": "boolean",
           "description": "Whether the Discord guild supports dual-color roles."
         },
+        "blockedNameWords": {
+          "type": "array",
+          "description": "Up to 50 blocked words for private role names."
+        },
+        "transferAllowedUserIds": {
+          "type": "array",
+          "description": "Up to 50 Discord user IDs allowed to transfer role ownership."
+        },
+        "transferAllowedRoleIds": {
+          "type": "array",
+          "description": "Up to 50 Discord role IDs allowed to transfer role ownership."
+        },
+        "voiceEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic temporary voice rooms are enabled."
+        },
+        "voiceHubChannelId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "maxLength": 64,
+          "description": "Hub voice channel ID or empty string."
+        },
+        "voiceCategoryId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "maxLength": 64,
+          "description": "Voice category channel ID or empty string."
+        },
+        "voiceNameTemplate": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Template used for newly created temp voice rooms."
+        },
+        "voiceLockChatByDefault": {
+          "type": "boolean",
+          "description": "Whether temp voice room text chats start locked by default."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -195,6 +232,16 @@
         "cardVersion": {
           "type": "integer",
           "description": "Card image version number."
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when the temporary private role expires, or empty string if permanent."
+        },
+        "durationLabel": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Human-readable Arabic duration label."
         },
         "createdAt": {
           "type": "string",

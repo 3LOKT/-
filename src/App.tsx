@@ -198,6 +198,7 @@ export default function App() {
       activeGuildId: state.activeGuildId,
       clientId: state.credentials.clientId,
       activeConfig: state.activeGuild?.config ?? null,
+      guildConfigs: state.guildConfigs ?? null,
       sandbox: {
         name: state.sandboxRole.name,
         primaryColor: state.sandboxRole.primaryColor,

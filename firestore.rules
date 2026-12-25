@@ -78,6 +78,14 @@ service cloud.firestore {
           'granterRoleName',
           'commandPrefix',
           'supportsDualColor',
+          'blockedNameWords',
+          'transferAllowedUserIds',
+          'transferAllowedRoleIds',
+          'voiceEnabled',
+          'voiceHubChannelId',
+          'voiceCategoryId',
+          'voiceNameTemplate',
+          'voiceLockChatByDefault',
           'createdAt',
           'updatedAt'
         ])
@@ -98,6 +106,14 @@ service cloud.firestore {
         && data.commandPrefix.size() >= 1
         && data.commandPrefix.size() <= 20
         && data.supportsDualColor is bool
+        && (!('blockedNameWords' in data) || (data.blockedNameWords is list && data.blockedNameWords.size() <= 50 && (data.blockedNameWords.size() == 0 || (data.blockedNameWords[0] is string && data.blockedNameWords[0].size() <= 50))))
+        && (!('transferAllowedUserIds' in data) || (data.transferAllowedUserIds is list && data.transferAllowedUserIds.size() <= 50 && (data.transferAllowedUserIds.size() == 0 || (data.transferAllowedUserIds[0] is string && data.transferAllowedUserIds[0].size() <= 32))))
+        && (!('transferAllowedRoleIds' in data) || (data.transferAllowedRoleIds is list && data.transferAllowedRoleIds.size() <= 50 && (data.transferAllowedRoleIds.size() == 0 || (data.transferAllowedRoleIds[0] is string && data.transferAllowedRoleIds[0].size() <= 32))))
+        && (!('voiceEnabled' in data) || data.voiceEnabled is bool)
+        && (!('voiceHubChannelId' in data) || (data.voiceHubChannelId is string && data.voiceHubChannelId.size() <= 64 && data.voiceHubChannelId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('voiceCategoryId' in data) || (data.voiceCategoryId is string && data.voiceCategoryId.size() <= 64 && data.voiceCategoryId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('voiceNameTemplate' in data) || (data.voiceNameTemplate is string && data.voiceNameTemplate.size() <= 80))
+        && (!('voiceLockChatByDefault' in data) || data.voiceLockChatByDefault is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -131,6 +147,8 @@ service cloud.firestore {
           'ownerAvatarUrl',
           'memberCount',
           'cardVersion',
+          'expiresAt',
+          'durationLabel',
           'createdAt',
           'updatedAt'
         ])
@@ -164,6 +182,8 @@ service cloud.firestore {
         && data.cardVersion is int
         && data.cardVersion >= 1
         && data.cardVersion <= 1000000
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 64))
+        && (!('durationLabel' in data) || (data.durationLabel is string && data.durationLabel.size() <= 64))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -266,6 +286,14 @@ service cloud.firestore {
             'granterRoleName',
             'commandPrefix',
             'supportsDualColor',
+            'blockedNameWords',
+            'transferAllowedUserIds',
+            'transferAllowedRoleIds',
+            'voiceEnabled',
+            'voiceHubChannelId',
+            'voiceCategoryId',
+            'voiceNameTemplate',
+            'voiceLockChatByDefault',
             'updatedAt'
           ]);
         allow delete: if isValidId(userId) && isValidId(guildId) && isVerified() && isOwner(userId);
@@ -306,6 +334,8 @@ service cloud.firestore {
               'ownerAvatarUrl',
               'memberCount',
               'cardVersion',
+              'expiresAt',
+              'durationLabel',
               'updatedAt'
             ]);
           allow delete: if isValidId(userId) && isValidId(guildId) && isValidId(roleId) && isVerified() && isOwner(userId);
