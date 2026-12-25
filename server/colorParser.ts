@@ -12,35 +12,42 @@ export const DUAL_COLOR_UNSUPPORTED_ERROR =
 
 const BASE_COLORS: Array<{ keywords: string[]; hex: string; label: string }> = [
   { keywords: ['احمر ملكي', 'ياقوتي'], hex: '#E11D48', label: 'أحمر ملكي' },
-  { keywords: ['عنابي', 'دموي', 'خمرى', 'خمري'], hex: '#881337', label: 'عنابي' },
+  { keywords: ['عنابي', 'دموي', 'خمرى', 'خمري', 'عودي', 'دم الغزال'], hex: '#881337', label: 'عنابي' },
+  { keywords: ['احمر فاتح'], hex: '#F87171', label: 'أحمر فاتح' },
   { keywords: ['احمر', 'قرمزي', 'red'], hex: '#EF4444', label: 'أحمر' },
 
   { keywords: ['ازرق سماوي', 'سماوي', 'لبني', 'sky', 'cyan'], hex: '#38BDF8', label: 'أزرق سماوي' },
+  { keywords: ['ازرق فاتح'], hex: '#60A5FA', label: 'أزرق فاتح' },
   { keywords: ['ازرق ملكي', 'royal blue'], hex: '#2563EB', label: 'أزرق ملكي' },
   { keywords: ['كحلي', 'navy'], hex: '#1E3A8A', label: 'كحلي' },
   { keywords: ['نيلي', 'indigo'], hex: '#4F46E5', label: 'نيلي' },
   { keywords: ['ازرق', 'blue'], hex: '#3B82F6', label: 'أزرق' },
 
+  { keywords: ['تيفاني', 'tiffany'], hex: '#0ABAB5', label: 'تيفاني' },
+  { keywords: ['خردلي'], hex: '#CA8A04', label: 'خردلي' },
+  { keywords: ['نحاسي', 'برونزي', 'bronze'], hex: '#B45309', label: 'نحاسي' },
   { keywords: ['ذهبي', 'ذهب', 'عسلي', 'gold'], hex: '#EAB308', label: 'ذهبي' },
   { keywords: ['كروم', 'بلاتيني', 'chrome'], hex: '#E2E8F0', label: 'فضي كروم' },
   { keywords: ['فضي', 'silver'], hex: '#CBD5E1', label: 'فضي' },
 
   { keywords: ['ليلكي', 'لافندر', 'lavender'], hex: '#A78BFA', label: 'ليلكي' },
+  { keywords: ['بنفسجي غامق'], hex: '#5B21B6', label: 'بنفسجي غامق' },
   { keywords: ['بنفسجي', 'ارجواني', 'purple', 'violet'], hex: '#8B5CF6', label: 'بنفسجي' },
 
   { keywords: ['زمردي', 'emerald'], hex: '#10B981', label: 'زمردي' },
-  { keywords: ['فستقي', 'lime'], hex: '#84CC16', label: 'فستقي' },
+  { keywords: ['فستقي', 'تفاحي', 'lime'], hex: '#84CC16', label: 'فستقي' },
   { keywords: ['زيتي', 'olive'], hex: '#4D7C0F', label: 'زيتي' },
   { keywords: ['اخضر', 'green'], hex: '#22C55E', label: 'أخضر' },
 
   { keywords: ['تركواز', 'فيروزي', 'teal', 'turquoise'], hex: '#14B8A6', label: 'تركواز' },
   { keywords: ['فوشي', 'magenta'], hex: '#D946EF', label: 'فوشي' },
+  { keywords: ['وردي فاتح'], hex: '#F9A8D4', label: 'وردي فاتح' },
   { keywords: ['وردي', 'زهري', 'بمبي', 'pink', 'rose'], hex: '#F472B6', label: 'وردي' },
-  { keywords: ['ناري', 'مرجاني', 'coral'], hex: '#FB7185', label: 'مرجاني' },
+  { keywords: ['ناري', 'مرجاني', 'بطيخي', 'coral'], hex: '#FB7185', label: 'مرجاني' },
   { keywords: ['برتقالي', 'مشمشي', 'خوخي', 'orange'], hex: '#F97316', label: 'برتقالي' },
   { keywords: ['اصفر', 'ليموني', 'yellow'], hex: '#FACC15', label: 'أصفر' },
   { keywords: ['بني', 'شوكولاته', 'قهوي', 'كستنائي', 'brown'], hex: '#92400E', label: 'بني' },
-  { keywords: ['بيج', 'رملي', 'عاجي', 'cream', 'beige'], hex: '#E7D7C1', label: 'بيج' },
+  { keywords: ['بيج', 'رملي', 'عاجي', 'كشميري', 'cream', 'beige'], hex: '#E7D7C1', label: 'بيج' },
   { keywords: ['ابيض', 'ثلجي', 'white'], hex: '#F8FAFC', label: 'أبيض' },
   { keywords: ['اسود', 'فحمي', 'black'], hex: '#14171F', label: 'أسود' },
   { keywords: ['رمادي', 'رصاصي', 'gray', 'grey'], hex: '#64748B', label: 'رمادي' },
@@ -183,8 +190,12 @@ function stripLeadingAl(word: string): string {
   return word;
 }
 
+function stripInvisibleChars(text: string): string {
+  return text.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
+}
+
 function parseSingleColorToken(raw: string): { hex: string; label: string } | null {
-  const trimmed = raw.trim();
+  const trimmed = stripInvisibleChars(raw);
   if (!trimmed) return null;
 
   // 1. Hex format (#RGB, #RRGGBB, RRGGBB)
@@ -305,7 +316,7 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
 }
 
 export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
-  const input = rawInput.trim();
+  const input = stripInvisibleChars(rawInput);
   if (!input) {
     return {
       valid: false,
@@ -335,9 +346,9 @@ export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
     }
   }
 
-  // 2. Explicit dual-color separators: comma, slash, plus, pipe, dash, "و", "مع"
+  // 2. Explicit dual-color separators: comma, Arabic comma, slash, plus, pipe, dash, "و", "مع"
   const parts = input
-    .split(/(?:\s*[,/|+]+\s*|\s+و\s+|\s+مع\s+|\s+-\s+)/)
+    .split(/(?:\s*[,،/|+]+\s*|\s+و\s+|\s+مع\s+|\s+-\s+)/)
     .map((p) => p.trim())
     .filter(Boolean);
 

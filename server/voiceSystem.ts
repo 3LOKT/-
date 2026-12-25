@@ -947,18 +947,14 @@ async function applyRoleAccessOverwrite(
   room: TempVoiceRoomRecord,
 ): Promise<void> {
   if (room.allowedRoleId) {
-    await channel.permissionOverwrites
-      .edit(guild.roles.everyone, {
-        Connect: false,
-      })
-      .catch(() => null);
-    await channel.permissionOverwrites
-      .edit(room.allowedRoleId, {
-        ViewChannel: true,
-        Connect: true,
-        Speak: true,
-      })
-      .catch(() => null);
+    await channel.permissionOverwrites.edit(guild.roles.everyone, {
+      Connect: false,
+    });
+    await channel.permissionOverwrites.edit(room.allowedRoleId, {
+      ViewChannel: true,
+      Connect: true,
+      Speak: true,
+    });
   }
 }
 
@@ -968,6 +964,10 @@ export async function handleVoicePanelButton(
 ): Promise<boolean> {
   const id = interaction.customId;
   if (!id.startsWith(VOICE_PANEL_BUTTON_PREFIX)) return false;
+
+  if (id !== 'vc_rename' && id !== 'vc_limit') {
+    await interaction.deferReply({ ephemeral: true });
+  }
 
   const ctx = await resolveOwnedVoiceContext(interaction, guild);
   if (!ctx) return true;
@@ -1274,10 +1274,14 @@ export async function handleVoicePanelStringSelect(
   const id = interaction.customId;
   if (id !== 'vc_menu_settings' && id !== 'vc_menu_members') return false;
 
+  const action = interaction.values[0];
+  if (action !== 'rename' && action !== 'limit') {
+    await interaction.deferReply({ ephemeral: true });
+  }
+
   const ctx = await resolveOwnedVoiceContext(interaction, guild);
   if (!ctx) return true;
   const { room, channel } = ctx;
-  const action = interaction.values[0];
 
   if (action === 'rename') {
     const modal = new ModalBuilder()
@@ -1449,6 +1453,7 @@ export async function handleVoicePanelModal(
     return false;
   }
 
+  await interaction.deferReply({ ephemeral: true });
   const ctx = await resolveOwnedVoiceContext(interaction, guild);
   if (!ctx) return true;
   const { room, channel } = ctx;
@@ -1467,7 +1472,6 @@ export async function handleVoicePanelModal(
       return true;
     }
 
-    await interaction.deferReply({ ephemeral: true });
     await channel.setName(rawName.slice(0, 95), 'VELOR ROLE — تغيير اسم الروم الصوتي');
     room.name = rawName.slice(0, 95);
     upsertActiveVoiceRoom(room);
@@ -1499,7 +1503,6 @@ export async function handleVoicePanelModal(
       return true;
     }
 
-    await interaction.deferReply({ ephemeral: true });
     await channel.setUserLimit(parsed, 'VELOR ROLE — تحديث حد أعضاء الروم');
     room.userLimit = parsed;
     upsertActiveVoiceRoom(room);
@@ -1535,6 +1538,7 @@ export async function handleVoicePanelUserSelect(
     return false;
   }
 
+  await interaction.deferReply({ ephemeral: true });
   const ctx = await resolveOwnedVoiceContext(interaction, guild);
   if (!ctx) return true;
   const { room, channel, member: ownerMember } = ctx;
@@ -1563,13 +1567,12 @@ export async function handleVoicePanelUserSelect(
     return true;
   }
 
-  await interaction.deferReply({ ephemeral: true });
   const targetLabel = targetMember.displayName || targetMember.user.username;
 
   if (prefix === 'vc_mute_select') {
-    await channel.permissionOverwrites.edit(targetMember.id, { Speak: false }).catch(() => null);
+    await channel.permissionOverwrites.edit(targetMember.id, { Speak: false });
     if (targetMember.voice.channelId === channel.id) {
-      await targetMember.voice.setMute(true, 'VELOR ROLE — كتم بواسطة مالك الروم').catch(() => null);
+      await targetMember.voice.setMute(true, 'VELOR ROLE — كتم بواسطة مالك الروم');
     }
     if (!room.mutedUserIds.includes(targetMember.id)) {
       room.mutedUserIds.push(targetMember.id);
@@ -1587,9 +1590,9 @@ export async function handleVoicePanelUserSelect(
   }
 
   if (prefix === 'vc_unmute_select') {
-    await channel.permissionOverwrites.edit(targetMember.id, { Speak: true }).catch(() => null);
+    await channel.permissionOverwrites.edit(targetMember.id, { Speak: true });
     if (targetMember.voice.channelId === channel.id) {
-      await targetMember.voice.setMute(false, 'VELOR ROLE — فك كتم بواسطة مالك الروم').catch(() => null);
+      await targetMember.voice.setMute(false, 'VELOR ROLE — فك كتم بواسطة مالك الروم');
     }
     room.mutedUserIds = room.mutedUserIds.filter((uid) => uid !== targetMember.id);
     upsertActiveVoiceRoom(room);
@@ -1605,11 +1608,9 @@ export async function handleVoicePanelUserSelect(
   }
 
   if (prefix === 'vc_ban_select') {
-    await channel.permissionOverwrites
-      .edit(targetMember.id, { ViewChannel: false, Connect: false })
-      .catch(() => null);
+    await channel.permissionOverwrites.edit(targetMember.id, { ViewChannel: false, Connect: false });
     if (targetMember.voice.channelId === channel.id) {
-      await targetMember.voice.disconnect('VELOR ROLE — بلاك لست من الروم الصوتي').catch(() => null);
+      await targetMember.voice.disconnect('VELOR ROLE — بلاك لست من الروم الصوتي');
     }
     if (!room.blacklistUserIds.includes(targetMember.id)) {
       room.blacklistUserIds.push(targetMember.id);
@@ -1652,7 +1653,7 @@ export async function handleVoicePanelUserSelect(
       );
       return true;
     }
-    await targetMember.voice.disconnect('VELOR ROLE — طرد بواسطة مالك الروم').catch(() => null);
+    await targetMember.voice.disconnect('VELOR ROLE — طرد بواسطة مالك الروم');
     await refreshTempVoiceRoomPanel(guild, room).catch(() => null);
     await replyVoiceNotice(
       interaction,
@@ -1676,26 +1677,22 @@ export async function handleVoicePanelUserSelect(
       return true;
     }
 
-    await channel.permissionOverwrites
-      .edit(ownerMember.id, {
-        ManageChannels: false,
-        MoveMembers: false,
-        MuteMembers: false,
-      })
-      .catch(() => null);
+    await channel.permissionOverwrites.edit(ownerMember.id, {
+      ManageChannels: false,
+      MoveMembers: false,
+      MuteMembers: false,
+    });
 
-    await channel.permissionOverwrites
-      .edit(targetMember.id, {
-        ViewChannel: true,
-        Connect: true,
-        Speak: true,
-        Stream: true,
-        SendMessages: true,
-        MuteMembers: true,
-        MoveMembers: true,
-        ManageChannels: true,
-      })
-      .catch(() => null);
+    await channel.permissionOverwrites.edit(targetMember.id, {
+      ViewChannel: true,
+      Connect: true,
+      Speak: true,
+      Stream: true,
+      SendMessages: true,
+      MuteMembers: true,
+      MoveMembers: true,
+      ManageChannels: true,
+    });
 
     room.ownerId = targetMember.id;
     upsertActiveVoiceRoom(room);
@@ -1719,6 +1716,7 @@ export async function handleVoicePanelRoleSelect(
 ): Promise<boolean> {
   if (!interaction.customId.startsWith('vc_role_select:')) return false;
 
+  await interaction.deferReply({ ephemeral: true });
   const ctx = await resolveOwnedVoiceContext(interaction, guild);
   if (!ctx) return true;
   const { room, channel } = ctx;
@@ -1736,7 +1734,6 @@ export async function handleVoicePanelRoleSelect(
     return true;
   }
 
-  await interaction.deferReply({ ephemeral: true });
   if (room.allowedRoleId && room.allowedRoleId !== role.id) {
     await channel.permissionOverwrites.delete(room.allowedRoleId).catch(() => null);
   }

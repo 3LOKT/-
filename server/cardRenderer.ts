@@ -108,7 +108,7 @@ async function fetchRemoteImageSafe(url: string | null | undefined): Promise<Ima
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
+    const timer = setTimeout(() => controller.abort(), 1800);
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     if (!res.ok) return null;
@@ -871,17 +871,37 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   return canvas.toBuffer('image/png');
 }
 
-export async function renderMembersCardPng(role: PrivateRoleRecord): Promise<Buffer> {
+export interface MembersCardPageOptions {
+  page?: number;
+  pageSize?: number;
+}
+
+export async function renderMembersCardPng(
+  role: PrivateRoleRecord,
+  options?: MembersCardPageOptions,
+): Promise<Buffer> {
   ensureFonts();
 
+  const pageSize = Math.max(1, options?.pageSize ?? 5);
+  const orderedMembers = [...role.members].sort((a, b) => {
+    if (a.id === role.ownerId && b.id !== role.ownerId) return -1;
+    if (b.id === role.ownerId && a.id !== role.ownerId) return 1;
+    return 0;
+  });
+  const totalListed = orderedMembers.length;
+  const displayTotal = Math.max(role.memberCount, totalListed);
+  const totalPages = Math.max(1, Math.ceil(totalListed / pageSize));
+  const currentPage = Math.min(Math.max(1, Math.floor(options?.page ?? 1)), totalPages);
+  const startIdx = (currentPage - 1) * pageSize;
+  const visibleMembers = orderedMembers.slice(startIdx, startIdx + pageSize);
+
   const W = 940;
-  const visibleMembers = role.members.slice(0, 10);
   const rowH = 58;
   const gap = 10;
   const listStartY = 208;
   const listHeight = visibleMembers.length > 0 ? visibleMembers.length * rowH + (visibleMembers.length - 1) * gap : 96;
-  const extraCount = Math.max(0, role.memberCount - visibleMembers.length);
-  const H = listStartY + listHeight + (extraCount > 0 ? 94 : 68);
+  const extraCount = Math.max(0, displayTotal - totalListed);
+  const H = listStartY + listHeight + (totalPages > 1 || extraCount > 0 ? 94 : 68);
 
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
@@ -978,7 +998,11 @@ export async function renderMembersCardPng(role: PrivateRoleRecord): Promise<Buf
   ctx.fillText(`أعضاء رول: ${role.name}`, W - 142, 100, W - 220);
   ctx.font = '500 19px "TajawalMedium", "Tajawal", sans-serif';
   ctx.fillStyle = '#CBD5E1';
-  ctx.fillText(`إجمالي الأعضاء: ${role.memberCount} عضو`, W - 142, 140, W - 220);
+  const subtitleText =
+    totalPages > 1
+      ? `إجمالي الأعضاء: ${displayTotal} عضو · صفحة ${currentPage} من ${totalPages}`
+      : `إجمالي الأعضاء: ${displayTotal} عضو`;
+  ctx.fillText(subtitleText, W - 142, 140, W - 220);
   ctx.restore();
 
   // Divider
@@ -1043,7 +1067,8 @@ export async function renderMembersCardPng(role: PrivateRoleRecord): Promise<Buf
       ctx.textBaseline = 'middle';
       ctx.font = '700 20px "TajawalBold", "NotoSansBold", sans-serif';
       ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(m.displayName || m.username, mCx - 30, mCy, 440);
+      const rankPrefix = `${startIdx + i + 1}. `;
+      ctx.fillText(`${rankPrefix}${m.displayName || m.username}`, mCx - 30, mCy, 440);
 
       ctx.direction = 'ltr';
       ctx.textAlign = 'left';
@@ -1073,14 +1098,16 @@ export async function renderMembersCardPng(role: PrivateRoleRecord): Promise<Buf
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '500 16px "TajawalMedium", "Tajawal", sans-serif';
-  ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
-  ctx.fillText(
-    extraCount > 0
-      ? `وعدد ${extraCount} عضو إضافي · VELOR ROLE`
-      : 'VELOR ROLE · قائمة أعضاء الرول الخاص',
-    W / 2,
-    H - 30,
-  );
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+  const rangeStart = visibleMembers.length > 0 ? startIdx + 1 : 0;
+  const rangeEnd = startIdx + visibleMembers.length;
+  const footerLine =
+    totalPages > 1
+      ? `عرض ${rangeStart} - ${rangeEnd} من أصل ${displayTotal} · صفحة ${currentPage} من ${totalPages} · VELOR ROLE`
+      : extraCount > 0
+        ? `وعدد ${extraCount} عضو إضافي · VELOR ROLE`
+        : 'VELOR ROLE · قائمة أعضاء الرول الخاص';
+  ctx.fillText(footerLine, W / 2, H - 30);
   ctx.restore();
 
   return canvas.toBuffer('image/png');

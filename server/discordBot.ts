@@ -290,6 +290,180 @@ export function guildSupportsDualColors(guild: Guild): boolean {
   );
 }
 
+export async function ensurePrivateRoleColorPriority(
+  guild: Guild,
+  role: Role,
+): Promise<void> {
+  try {
+    const botMember = (await guild.members.fetchMe().catch(() => null)) ?? guild.members.me;
+    if (!botMember) return;
+    const botHighestPos = botMember.roles.highest.position;
+    if (botHighestPos <= 1 || !role.editable) return;
+
+    const cfg = getOrCreateGuildConfig(guild.id);
+    let minStaffPos = Infinity;
+    let highestColoredNonAdminPos = 0;
+
+    for (const r of guild.roles.cache.values()) {
+      if (r.id === guild.id || r.id === role.id || r.managed) continue;
+      if (r.position >= botHighestPos) continue;
+      const isRoleAdmin =
+        (cfg.granterRoleId && r.id === cfg.granterRoleId) ||
+        r.permissions.has(PermissionFlagsBits.Administrator) ||
+        r.permissions.has(PermissionFlagsBits.ManageRoles);
+      if (isRoleAdmin) {
+        if (r.position > 0 && r.position < minStaffPos) {
+          minStaffPos = r.position;
+        }
+        continue;
+      }
+      const roleColorInt = r.colors?.primaryColor ?? r.color;
+      if (roleColorInt && roleColorInt !== 0 && r.position > highestColoredNonAdminPos) {
+        highestColoredNonAdminPos = r.position;
+      }
+    }
+
+    const staffCeiling =
+      minStaffPos !== Infinity ? Math.max(1, minStaffPos - 1) : Math.max(1, botHighestPos - 1);
+    const targetPos = Math.min(
+      Math.max(1, botHighestPos - 1),
+      Math.max(staffCeiling, highestColoredNonAdminPos),
+    );
+    if (role.position < targetPos) {
+      await role.setPosition(targetPos).catch(() => null);
+    }
+  } catch {
+    // Ignore non-critical role hierarchy adjustments
+  }
+}
+
+function getBotHierarchyHint(
+  guild: Guild,
+  targetRole: Role,
+): { title: string; message: string } {
+  const botRoleName = guild.members.me?.roles.highest.name || 'VELOR ROLE';
+  return {
+    title: 'الرول مرتفع فوق رتبة البوت',
+    message: `المشكلة بالضبط: رول «${targetRole.name}» مرتفع فوق ورول البوت «${botRoleName}» نازل تحته في الترتيب.\nحتى مع صلاحية Administrator، يمنع ديسكورد تعديل أو إعطاء أو سحب أي رول أعلى من رتبة البوت.\nافتح Server Settings > Roles واسحب رول البوت «${botRoleName}» فوق «${targetRole.name}».`,
+  };
+}
+
+async function findHigherColoredRoleConflict(
+  guild: Guild,
+  targetRole: Role,
+  ownerId: string,
+): Promise<Role | null> {
+  try {
+    const ownerMember =
+      guild.members.cache.get(ownerId) ?? (await guild.members.fetch(ownerId).catch(() => null));
+    if (!ownerMember) return null;
+
+    let highestConflict: Role | null = null;
+    for (const r of ownerMember.roles.cache.values()) {
+      if (r.id === guild.id || r.id === targetRole.id) continue;
+      if (r.position <= targetRole.position) continue;
+      const roleColorInt = r.colors?.primaryColor ?? r.color;
+      if (!roleColorInt || roleColorInt === 0) continue;
+      if (!highestConflict || r.position > highestConflict.position) {
+        highestConflict = r;
+      }
+    }
+    return highestConflict;
+  } catch {
+    return null;
+  }
+}
+
+async function explainDiscordError(
+  guild: Guild,
+  err: unknown,
+  context?: { roleId?: string | null; targetUserId?: string | null; isVoice?: boolean },
+): Promise<{ title: string; message: string }> {
+  const apiCode =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? (err as { code?: unknown }).code
+      : undefined;
+  const rawErrMsg = err instanceof Error ? err.message : String(err || '');
+
+  const botMember = (await guild.members.fetchMe().catch(() => null)) ?? guild.members.me;
+  const botHighest = botMember?.roles.highest ?? null;
+  const targetRole = context?.roleId
+    ? ((await guild.roles.fetch(context.roleId).catch(() => null)) ?? guild.roles.cache.get(context.roleId) ?? null)
+    : null;
+  const targetMember = context?.targetUserId
+    ? ((await guild.members.fetch(context.targetUserId).catch(() => null)) ??
+        guild.members.cache.get(context.targetUserId) ??
+        null)
+    : null;
+
+  if (apiCode === 50013 || /missing permissions/i.test(rawErrMsg)) {
+    if (targetRole && (!targetRole.editable || (botHighest && targetRole.position >= botHighest.position))) {
+      return getBotHierarchyHint(guild, targetRole);
+    }
+    if (targetMember && targetMember.id === guild.ownerId && context?.isVoice) {
+      return {
+        title: 'العضو هو أونر السيرفر',
+        message: `المشكلة بالضبط: «${targetMember.displayName || targetMember.user.username}» هو أونر السيرفر، وديسكورد يمنع كتم أو سحب أو فصل الأونر في الرومات الصوتية.`,
+      };
+    }
+    if (targetMember && botHighest && targetMember.roles.highest.position >= botHighest.position) {
+      return {
+        title: 'رتبة العضو مرتفعة فوق البوت',
+        message: `المشكلة بالضبط: العضو «${targetMember.displayName || targetMember.user.username}» عنده رول «${targetMember.roles.highest.name}» مرتفع فوق ورول البوت «${botHighest.name}» نازل تحته.\nارفع رول البوت «${botHighest.name}» فوق «${targetMember.roles.highest.name}» في Server Settings > Roles.`,
+      };
+    }
+
+    const missingPerms: string[] = [];
+    if (botMember) {
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) missingPerms.push('Manage Roles');
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) missingPerms.push('Manage Channels');
+      if (context?.isVoice) {
+        if (!botMember.permissions.has(PermissionFlagsBits.MoveMembers)) missingPerms.push('Move Members');
+        if (!botMember.permissions.has(PermissionFlagsBits.MuteMembers)) missingPerms.push('Mute Members');
+      }
+    }
+    if (missingPerms.length > 0) {
+      return {
+        title: 'ينقص البوت صلاحية محددة',
+        message: `المشكلة بالضبط: البوت ينقصه تفعيل الصلاحيات التالية: ${missingPerms.join(' · ')}.`,
+      };
+    }
+
+    return {
+      title: 'مشكلة ترتيب الرتب أو القناة في ديسكورد',
+      message: context?.isVoice
+        ? `رفض ديسكورد العملية (50013): القناة أو العضو المستهدف محمي أو يملك رتبة مرتفعة فوق رتبة البوت «${botHighest?.name || 'VELOR ROLE'}» النازلة تحته.\nتأكد أن رول البوت أعلى من رولات الأعضاء في Server Settings > Roles.`
+        : `رفض ديسكورد العملية (50013): الرول أو العضو المستهدف مرتفع فوق ورول البوت «${botHighest?.name || 'VELOR ROLE'}» نازل تحته.\nارفع رول البوت لأعلى القائمة في Server Settings > Roles.`,
+    };
+  }
+
+  if (apiCode === 50001) {
+    return {
+      title: 'تعذر الوصول للقناة',
+      message: 'المشكلة بالضبط (50001): البوت لا يملك صلاحية دخول أو رؤية هذه القناة (View Channel / Send Messages).',
+    };
+  }
+  if (apiCode === 30005) {
+    return {
+      title: 'امتلأ حد الرولات في السيرفر',
+      message: 'المشكلة بالضبط (30005): وصل السيرفر للحد الأقصى للرولات في ديسكورد (250 رول). احذف رولاً غير مستخدم ثم أعد المحاولة.',
+    };
+  }
+  if (apiCode === 10062 || apiCode === 40060) {
+    return {
+      title: 'انتهت مهلة التفاعل',
+      message: 'المشكلة بالضبط: انتهت مهلة الرد السريع أو تم الضغط على الزر مرتين. اضغط الزر أو أعد إرسال الأمر من جديد.',
+    };
+  }
+
+  const codeLabel = apiCode !== undefined ? ` (${String(apiCode)})` : '';
+  const detail = rawErrMsg ? `\nالسبب الدقيق: ${rawErrMsg.slice(0, 240)}` : '';
+  return {
+    title: 'تعذر تنفيذ العملية',
+    message: `حدث خطأ أثناء التنفيذ${codeLabel}.${detail}`,
+  };
+}
+
 export async function applyDiscordRoleColor(
   guild: Guild,
   role: Role,
@@ -297,35 +471,81 @@ export async function applyDiscordRoleColor(
   secondaryHex: string | null,
 ): Promise<{ usedDualColor: boolean }> {
   const token = getEffectiveBotCredentials().botToken;
-  const primaryInt = hexToInt(primaryHex);
+  const rawPrimaryInt = hexToInt(primaryHex);
+  const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
 
-  if (secondaryHex && token && guildSupportsDualColors(guild)) {
-    const secondaryInt = hexToInt(secondaryHex);
+  if (secondaryHex) {
+    const rawSecondaryInt = hexToInt(secondaryHex);
+    const safeSecondaryInt = rawSecondaryInt === 0 ? 0x010101 : rawSecondaryInt;
     try {
-      const rest = new REST({ version: '10' }).setToken(token);
-      await rest.patch(Routes.guildRole(guild.id, role.id), {
-        body: {
-          color: primaryInt,
-          colors: {
-            primary_color: primaryInt,
-            secondary_color: secondaryInt,
-            tertiary_color: null,
-          },
-        },
+      const updatedRole = await role.setColors({
+        primaryColor: safePrimaryInt,
+        secondaryColor: safeSecondaryInt,
       });
-      return { usedDualColor: true };
-    } catch {
-      // Fallback gracefully if guild hasn't enabled Discord's experimental dual-color perk
+      if ((updatedRole.colors?.secondaryColor ?? 0) !== 0) {
+        await ensurePrivateRoleColorPriority(guild, updatedRole);
+        return { usedDualColor: true };
+      }
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? (err as { code?: unknown }).code
+          : undefined;
+      if (code === 50013) throw err;
+      if (token) {
+        try {
+          const rest = new REST({ version: '10' }).setToken(token);
+          const patched = (await rest.patch(Routes.guildRole(guild.id, role.id), {
+            body: {
+              colors: {
+                primary_color: safePrimaryInt,
+                secondary_color: safeSecondaryInt,
+                tertiary_color: null,
+              },
+            },
+          })) as { colors?: { secondary_color?: number | null } } | null;
+          if ((patched?.colors?.secondary_color ?? 0) !== 0) {
+            const refreshed = await guild.roles.fetch(role.id).catch(() => role);
+            await ensurePrivateRoleColorPriority(guild, refreshed ?? role);
+            return { usedDualColor: true };
+          }
+        } catch (restErr) {
+          const restCode =
+            typeof restErr === 'object' && restErr !== null && 'code' in restErr
+              ? (restErr as { code?: unknown }).code
+              : undefined;
+          if (restCode === 50013) throw restErr;
+          // Guild does not support dual role colors
+        }
+      }
     }
   }
 
-  await role.setColor(primaryInt);
+  let updatedSingleRole: Role = role;
+  try {
+    updatedSingleRole = await role.edit({
+      colors: {
+        primaryColor: safePrimaryInt,
+        secondaryColor: null,
+        tertiaryColor: null,
+      },
+    });
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? (err as { code?: unknown }).code
+        : undefined;
+    if (code === 50013) throw err;
+    updatedSingleRole = await role.setColor(safePrimaryInt);
+  }
+  await ensurePrivateRoleColorPriority(guild, updatedSingleRole);
   return { usedDualColor: false };
 }
 
 export async function syncPrivateRoleFromDiscord(
   guild: Guild,
   roleId: string,
+  options?: { removedMemberId?: string; addedMember?: RoleMemberInfo },
 ): Promise<PrivateRoleRecord | null> {
   const existing = findPrivateRoleById(guild.id, roleId);
   if (!existing) return null;
@@ -336,34 +556,62 @@ export async function syncPrivateRoleFromDiscord(
   // Fetch members if needed (safe fallback if GuildMembers intent isn't enabled)
   try {
     if (guild.members.cache.size < guild.memberCount) {
-      await guild.members.fetch({ time: 3000 }).catch(() => null);
+      await guild.members.fetch({ time: 4000 }).catch(() => null);
     }
   } catch {
     // Ignore privileged intent fetch errors
   }
 
-  const members: RoleMemberInfo[] = discordRole.members.map((m) => ({
-    id: m.id,
-    username: m.user.username,
-    displayName: m.displayName,
-    avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
-  }));
+  let members: RoleMemberInfo[] = discordRole.members
+    .filter((m) => m.id !== options?.removedMemberId)
+    .map((m) => ({
+      id: m.id,
+      username: m.user.username,
+      displayName: m.displayName,
+      avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
+    }));
+
+  if (options?.addedMember && !members.some((m) => m.id === options.addedMember?.id)) {
+    members.push(options.addedMember);
+  }
+
+  if (members.length === 0 && existing.members.length > 0) {
+    members = options?.removedMemberId
+      ? existing.members.filter((m) => m.id !== options.removedMemberId)
+      : existing.members;
+  }
+
+  members.sort((a, b) => {
+    if (a.id === existing.ownerId && b.id !== existing.ownerId) return -1;
+    if (b.id === existing.ownerId && a.id !== existing.ownerId) return 1;
+    return (a.displayName || a.username).localeCompare(b.displayName || b.username, 'ar');
+  });
 
   const ownerMember =
     guild.members.cache.get(existing.ownerId) ??
     (await guild.members.fetch(existing.ownerId).catch(() => null));
 
+  const primaryColorInt = discordRole.colors?.primaryColor ?? discordRole.color;
+  const hasColorsObject = discordRole.colors !== undefined && discordRole.colors !== null;
+  const secondaryColorInt = discordRole.colors?.secondaryColor ?? null;
+
   const updated: PrivateRoleRecord = {
     ...existing,
     name: discordRole.name,
-    primaryColor: discordRole.color ? intToHex(discordRole.color) : existing.primaryColor,
+    primaryColor: primaryColorInt ? intToHex(primaryColorInt) : existing.primaryColor,
+    secondaryColor:
+      secondaryColorInt && secondaryColorInt !== 0
+        ? intToHex(secondaryColorInt)
+        : hasColorsObject
+          ? null
+          : existing.secondaryColor,
     iconUrl: discordRole.iconURL({ extension: 'png', size: 256 }) || existing.iconUrl,
     ownerUsername: ownerMember?.user.username ?? existing.ownerUsername,
     ownerDisplayName: ownerMember?.displayName ?? existing.ownerDisplayName,
     ownerAvatarUrl:
       ownerMember?.user.displayAvatarURL({ extension: 'png', size: 128 }) ?? existing.ownerAvatarUrl,
-    members: members.length > 0 ? members : existing.members,
-    memberCount: members.length > 0 ? members.length : existing.memberCount,
+    members,
+    memberCount: members.length,
   };
 
   return upsertPrivateRole(updated);
@@ -403,6 +651,25 @@ export function buildVipRoleButtons(roleId: string): ActionRowBuilder<ButtonBuil
   return [row1, row2];
 }
 
+async function buildRoleCardWarningContent(
+  guild: Guild,
+  record: PrivateRoleRecord,
+): Promise<string> {
+  const liveRole =
+    (await guild.roles.fetch(record.roleId).catch(() => null)) ?? guild.roles.cache.get(record.roleId);
+  if (!liveRole) return '';
+  const botMember = (await guild.members.fetchMe().catch(() => null)) ?? guild.members.me;
+  const botRoleName = botMember?.roles.highest.name || 'VELOR ROLE';
+  if (!liveRole.editable) {
+    return `⚠️ تنبيه الترتيب: رول «${liveRole.name}» مرتفع فوق ورول البوت «${botRoleName}» نازل تحته في إعدادات الرتب، لذلك لن يقدر البوت على تعديله أو إعطائه أو إزالته حتى ترفع رول البوت فوقه.`;
+  }
+  const blockingRole = await findHigherColoredRoleConflict(guild, liveRole, record.ownerId);
+  if (blockingRole) {
+    return `⚠️ تنبيه اللون: رول «${blockingRole.name}» مرتفع فوق ورولك «${liveRole.name}» نازل تحته وله لون مخصص، لذلك يظهر لون «${blockingRole.name}» على اسمك بدل لون رولك حتى ترفع رولك فوقه أو تزيل اللون من «${blockingRole.name}».`;
+  }
+  return '';
+}
+
 export async function refreshTrackedRoleMessage(
   guild: Guild,
   record: PrivateRoleRecord,
@@ -420,7 +687,9 @@ export async function refreshTrackedRoleMessage(
     const attachment = new AttachmentBuilder(png, {
       name: `role-${record.roleId}-v${record.cardVersion}.png`,
     });
+    const warningContent = await buildRoleCardWarningContent(guild, record);
     await msg.edit({
+      content: warningContent,
       files: [attachment],
       attachments: [],
       components: buildVipRoleButtons(record.roleId),
@@ -479,7 +748,7 @@ export async function revokePrivateRoleFromGuild(
 ): Promise<boolean> {
   const discordRole = await guild.roles.fetch(record.roleId).catch(() => null);
   if (discordRole) {
-    await discordRole.delete(reason).catch(() => null);
+    await discordRole.delete(reason);
   }
   await deleteVoiceRoomsLinkedToPrivateRole(guild, record.roleId, reason).catch(() => null);
   messageRefs.delete(record.roleId);
@@ -559,7 +828,12 @@ async function sweepExpiredPrivateRoles(client: Client): Promise<void> {
       if (Number.isNaN(expMs) || now < expMs) continue;
 
       const lastMsg = record.lastCardMessage;
-      await revokePrivateRoleFromGuild(guild, record, 'انتهت مدة صلاحية الرول الخاص تلقائياً');
+      try {
+        await revokePrivateRoleFromGuild(guild, record, 'انتهت مدة صلاحية الرول الخاص تلقائياً');
+      } catch (err) {
+        console.warn(`Failed to auto-revoke expired private role ${record.roleId}:`, err);
+        continue;
+      }
       if (lastMsg) {
         try {
           const ch =
@@ -844,9 +1118,9 @@ function buildSlashCommands() {
       ),
     new SlashCommandBuilder()
       .setName('سحب-رول')
-      .setDescription('سحب وحذف الرول الخاص من عضو بالكامل (لرتبة المنح والأونر فقط)')
+      .setDescription('سحب وحذف الرول الخاص من مالكه بالكامل (لرتبة المنح والأونر فقط)')
       .addUserOption((opt) =>
-        opt.setName('العضو').setDescription('العضو المراد سحب روله الخاص').setRequired(true),
+        opt.setName('العضو').setDescription('مالك الرول المراد سحب وحذف روله الخاص').setRequired(true),
       ),
     new SlashCommandBuilder()
       .setName('نقل-ملكية')
@@ -956,8 +1230,11 @@ async function sendRoleCardReply(
   });
   const components = options?.viewOnly ? [] : buildVipRoleButtons(synced.roleId);
 
+  const hierarchyWarning = await buildRoleCardWarningContent(guild, synced);
+
   if ('author' in target) {
     const sent = await target.reply({
+      ...(hierarchyWarning ? { content: hierarchyWarning } : {}),
       files: [attachment],
       components,
     });
@@ -968,7 +1245,7 @@ async function sendRoleCardReply(
     }
   } else {
     const sent = await target.editReply({
-      content: '',
+      content: hierarchyWarning,
       files: [attachment],
       components,
     });
@@ -1020,19 +1297,66 @@ async function replyWithNoticeCard(
   }
 }
 
+function buildMembersPaginationRows(
+  roleId: string,
+  currentPage: number,
+  totalPages: number,
+): ActionRowBuilder<ButtonBuilder>[] {
+  if (totalPages <= 1) return [];
+  const prevPage = Math.max(1, currentPage - 1);
+  const nextPage = Math.min(totalPages, currentPage + 1);
+  return [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`pr_members_prev:${roleId}:${prevPage}`)
+        .setLabel('السابق')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(currentPage <= 1),
+      new ButtonBuilder()
+        .setCustomId(`pr_members_info:${roleId}:${currentPage}`)
+        .setLabel(`صفحة ${currentPage} من ${totalPages}`)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(true),
+      new ButtonBuilder()
+        .setCustomId(`pr_members_next:${roleId}:${nextPage}`)
+        .setLabel('التالي')
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(currentPage >= totalPages),
+    ),
+  ];
+}
+
 async function replyWithMembersCard(
-  target: ChatInputCommandInteraction | { reply: Function },
+  target: ChatInputCommandInteraction | { deferred?: boolean; replied?: boolean; reply: Function; editReply: Function },
   role: PrivateRoleRecord,
-  ephemeral = true,
+  page = 1,
+  ephemeral = false,
 ): Promise<void> {
-  const png = await renderMembersCardPng(role);
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(role.members.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const png = await renderMembersCardPng(role, { page: safePage, pageSize });
   const attachment = new AttachmentBuilder(png, {
-    name: `role-members-${role.roleId}-v${role.cardVersion}.png`,
+    name: `role-members-${role.roleId}-p${safePage}-v${role.cardVersion}.png`,
   });
-  await target.reply({
-    files: [attachment],
-    ephemeral,
-  });
+  const components = buildMembersPaginationRows(role.roleId, safePage, totalPages);
+
+  if (target.deferred || target.replied) {
+    await target.editReply({
+      content: '',
+      embeds: [],
+      files: [attachment],
+      attachments: [],
+      components,
+    });
+  } else {
+    await target.reply({
+      content: '',
+      files: [attachment],
+      components,
+      ephemeral,
+    });
+  }
 }
 
 export async function stopDiscordBot(preserveError = false): Promise<void> {
@@ -1151,18 +1475,15 @@ function attachBotHandlers(client: Client): void {
   client.on('messageCreate', async (message) => {
     if (message.author.bot || !message.guild) return;
 
-    const botMention = client.user ? `<@${client.user.id}>` : '';
-    const botMentionNick = client.user ? `<@!${client.user.id}>` : '';
-    let content = message.content.trim();
-    const mentionedBot =
-      (botMention && content.includes(botMention)) ||
-      (botMentionNick && content.includes(botMentionNick)) ||
-      (client.user ? message.mentions.users.has(client.user.id) : false);
-    if (botMention && content.startsWith(botMention)) {
-      content = content.slice(botMention.length).trim();
-    } else if (botMentionNick && content.startsWith(botMentionNick)) {
-      content = content.slice(botMentionNick.length).trim();
-    }
+    try {
+      const botMention = client.user ? `<@${client.user.id}>` : '';
+      const botMentionNick = client.user ? `<@!${client.user.id}>` : '';
+      let content = message.content.trim();
+      if (botMention && content.startsWith(botMention)) {
+        content = content.slice(botMention.length).trim();
+      } else if (botMentionNick && content.startsWith(botMentionNick)) {
+        content = content.slice(botMentionNick.length).trim();
+      }
 
     const pendingKey = `${message.guild.id}:${message.channelId}:${message.author.id}`;
     const pendingUpload = pendingIconUploads.get(pendingKey);
@@ -1208,7 +1529,7 @@ function attachBotHandlers(client: Client): void {
 
     if (
       message.attachments.size > 0 &&
-      (hasPendingUpload || mentionedBot || repliedToBotCardRoleId || isDirectImageCmd)
+      (hasPendingUpload || isDirectImageCmd || (Boolean(repliedToBotCardRoleId) && compact === ''))
     ) {
       const imgAtt = message.attachments.find(
         (att) =>
@@ -1225,6 +1546,18 @@ function attachBotHandlers(client: Client): void {
           ? findPrivateRoleById(message.guild.id, targetRoleId)
           : null;
         if (record && record.ownerId === message.author.id) {
+          const discordRole = await message.guild.roles.fetch(record.roleId).catch(() => null);
+          if (discordRole && !discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(message.guild, discordRole);
+            await replyWithNoticeCard(message, {
+              title: hierarchy.title,
+              subtitle: record.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
           pendingIconUploads.delete(pendingKey);
           savePendingIconsToDisk();
           const saved = await downloadDiscordAttachmentSafe(imgAtt.url);
@@ -1238,7 +1571,6 @@ function attachBotHandlers(client: Client): void {
             });
             return;
           }
-          const discordRole = await message.guild.roles.fetch(record.roleId).catch(() => null);
           if (discordRole) {
             await discordRole.setIcon(saved.buffer).catch(() => null);
           }
@@ -1279,9 +1611,12 @@ function attachBotHandlers(client: Client): void {
     const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const customPrefix = (guildCfg.commandPrefix || '!رولي').replace(/\s+/g, '');
     const prefixPattern = customPrefix ? `${escapeRegex(customPrefix)}|` : '';
-    const rolyMatch = content.match(
-      new RegExp(`^(?:${prefixPattern}!رولي|!\\s*رولي|رولي!|رولي|!roly|!myrole)(?=$|\\s|<@)(?:\\s*([\\s\\S]*))?$`, 'i'),
+    const explicitRolyRegex = new RegExp(
+      `^(?:${prefixPattern}!رولي|!\\s*رولي|رولي!|!roly|!myrole)(?=$|\\s|<@)(?:\\s*([\\s\\S]*))?$`,
+      'i',
     );
+    const bareRolyMatch = content.match(/^رولي(?:\s+(<@!?\d{16,22}>))?\s*$/);
+    const rolyMatch = content.match(explicitRolyRegex) || bareRolyMatch;
 
     if (rolyMatch) {
       const rolyArgs = (rolyMatch[1] || '').trim();
@@ -1552,26 +1887,12 @@ function attachBotHandlers(client: Client): void {
       return;
     }
 
-    // Prefix: !سحب @العضو (Revoke & delete private role — Granter + Owner only)
+    // Prefix: !سحب @العضو (Remove member if targeting caller's own role member; otherwise revoke/delete owner's role — Granter + Owner only)
     const revokeMatch = content.match(
       /^(?:!سحب-رول|!سحب_رول|!سحب|!حذف-رول|سحب!|!revoke)(?=$|\s|<@)(?:\s*([\s\S]*))?$/i,
     );
     if (revokeMatch) {
       const caller = await message.guild.members.fetch(message.author.id).catch(() => null);
-      if (!caller || !hasGrantPermission(caller, guildCfg.granterRoleId)) {
-        const hintMsg = guildCfg.granterRoleName
-          ? `عذراً، سحب الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
-          : 'عذراً، سحب الرولات الخاصة مخصص لأونر السيرفر وحاملي رتبة المنح فقط.';
-        await replyWithNoticeCard(message, {
-          title: 'غير مصرح لك بالسحب',
-          subtitle: message.guild.name,
-          message: hintMsg,
-          tone: 'error',
-          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-        });
-        return;
-      }
-
       const argsText = (revokeMatch[1] || '').trim();
       const mentionIdMatch = argsText.match(/<@!?(\d{16,22})>/) || argsText.match(/\b(\d{16,22})\b/);
       let targetMember: GuildMember | null = null;
@@ -1588,7 +1909,64 @@ function attachBotHandlers(client: Client): void {
                 m.displayName.toLowerCase() === q ||
                 (m.user.globalName ? m.user.globalName.toLowerCase() === q : false)),
           ) ?? null;
-      } else {
+      }
+
+      // Safety: if caller owns a private role and target holds THAT role (and is not its owner),
+      // remove ONLY the member from caller's role without deleting the role itself.
+      if (caller && targetMember) {
+        const callerOwned = await findOrRecoverPrivateRoleByOwner(message.guild, caller.id);
+        if (
+          callerOwned &&
+          targetMember.id !== callerOwned.ownerId &&
+          (targetMember.roles.cache.has(callerOwned.roleId) ||
+            callerOwned.members.some((m) => m.id === targetMember?.id))
+        ) {
+          const discordRole = await message.guild.roles.fetch(callerOwned.roleId).catch(() => null);
+          if (discordRole && targetMember.roles.cache.has(discordRole.id)) {
+            if (!discordRole.editable) {
+              const hierarchy = getBotHierarchyHint(message.guild, discordRole);
+              await replyWithNoticeCard(message, {
+                title: hierarchy.title,
+                subtitle: callerOwned.name,
+                message: hierarchy.message,
+                tone: 'error',
+                avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+            await targetMember.roles.remove(discordRole);
+            const synced =
+              (await syncPrivateRoleFromDiscord(message.guild, callerOwned.roleId, {
+                removedMemberId: targetMember.id,
+              })) ?? callerOwned;
+            await refreshTrackedRoleMessage(message.guild, synced);
+            await replyWithNoticeCard(message, {
+              title: 'تمت إزالة العضو من رولك',
+              subtitle: synced.name,
+              message: `تمت إزالة ${targetMember.displayName || targetMember.user.username} من رول «${synced.name}» فقط مع بقاء الرول كما هو.`,
+              tone: 'success',
+              avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+        }
+      }
+
+      if (!caller || !hasGrantPermission(caller, guildCfg.granterRoleId)) {
+        const hintMsg = guildCfg.granterRoleName
+          ? `عذراً، سحب الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
+          : 'عذراً، سحب الرولات الخاصة مخصص لأونر السيرفر وحاملي رتبة المنح فقط.';
+        await replyWithNoticeCard(message, {
+          title: 'غير مصرح لك بالسحب',
+          subtitle: message.guild.name,
+          message: hintMsg,
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      if (!argsText) {
         await replyWithNoticeCard(message, {
           title: 'منشن العضو مطلوب',
           subtitle: message.guild.name,
@@ -1612,12 +1990,28 @@ function attachBotHandlers(client: Client): void {
 
       const ownedRole = await findOrRecoverPrivateRoleByOwner(message.guild, targetMember.id);
       if (!ownedRole) {
+        const heldRole = findHeldNonOwnedPrivateRole(message.guild, targetMember.id);
         await replyWithNoticeCard(message, {
           title: 'لا يوجد رول خاص للسحب',
           subtitle: targetMember.displayName || targetMember.user.username,
-          message: `العضو ${targetMember.displayName || targetMember.user.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
+          message: heldRole
+            ? `العضو ${targetMember.displayName || targetMember.user.username} لا يملك رولاً باسمه (هو فقط عضو في رول «${heldRole.name}» المملوك لـ ${heldRole.ownerDisplayName || heldRole.ownerUsername}).\nلإزالته من الرول فقط استخدم زر «إزالة عضو» في بطاقة !رولي.`
+            : `العضو ${targetMember.displayName || targetMember.user.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
           tone: 'info',
           avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const ownedDiscordRole = await message.guild.roles.fetch(ownedRole.roleId).catch(() => null);
+      if (ownedDiscordRole && !ownedDiscordRole.editable) {
+        const hierarchy = getBotHierarchyHint(message.guild, ownedDiscordRole);
+        await replyWithNoticeCard(message, {
+          title: hierarchy.title,
+          subtitle: ownedRole.name,
+          message: hierarchy.message,
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
         });
         return;
       }
@@ -1742,6 +2136,17 @@ function attachBotHandlers(client: Client): void {
         });
         return;
       }
+      if (!discordRole.editable) {
+        const hierarchy = getBotHierarchyHint(message.guild, discordRole);
+        await replyWithNoticeCard(message, {
+          title: hierarchy.title,
+          subtitle: sourceRole.name,
+          message: hierarchy.message,
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
 
       await toMember.roles.add(discordRole);
       await fromMember.roles.remove(discordRole).catch(() => null);
@@ -1811,11 +2216,18 @@ function attachBotHandlers(client: Client): void {
     // Prefix: !الرولات — active private roles list PNG card
     if (/^(?:!الرولات|!رولات|!active-roles|!roles)(?=$|\s)/i.test(content)) {
       await autoRecoverGuildPrivateRoles(message.guild);
+      const liveRoles = await message.guild.roles.fetch().catch(() => message.guild!.roles.cache);
       const guildCfg = getOrCreateGuildConfig(message.guild.id, {
         guildName: message.guild.name,
         guildIconUrl: message.guild.iconURL({ extension: 'png', size: 128 }),
         supportsDualColor: guildSupportsDualColors(message.guild),
       });
+      for (const rid of Object.keys(guildCfg.privateRoles)) {
+        if (liveRoles && !liveRoles.has(rid)) {
+          deletePrivateRole(message.guild.id, rid);
+          messageRefs.delete(rid);
+        }
+      }
       const rolesList = Object.values(guildCfg.privateRoles).sort((a, b) => b.memberCount - a.memberCount);
       const png = await renderActiveRolesListCardPng(
         message.guild.name,
@@ -2068,9 +2480,10 @@ function attachBotHandlers(client: Client): void {
     try {
       const createdRole = await message.guild.roles.create({
         name: roleName,
-        color: hexToInt('#4F8BFF'),
+        colors: { primaryColor: hexToInt('#4F8BFF') },
         reason: `Private VIP Role (${durationExtraction.result.durationLabel}) granted by ${message.author.username} to ${targetMember.user.username}`,
       });
+      await ensurePrivateRoleColorPriority(message.guild, createdRole);
       await targetMember.roles.add(createdRole);
 
       const record = upsertPrivateRole({
@@ -2103,14 +2516,42 @@ function attachBotHandlers(client: Client): void {
       await sendRoleCardReply(message, message.guild, record);
     } catch (err) {
       console.error('Failed to grant role via !رول:', err);
+      const info = await explainDiscordError(message.guild, err, {
+        targetUserId: targetMember.id,
+      });
       await replyWithNoticeCard(message, {
-        title: 'تعذر إنشاء الرول',
+        title: info.title,
         subtitle: message.guild.name,
-        message: 'تأكد من أن البوت يملك صلاحية Manage Roles وأن رتبته أعلى من الرولات المراد إنشاؤها في إعدادات السيرفر.',
+        message: info.message,
         tone: 'error',
         avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-      });
+      }).catch(() => message.reply(`❌ **${info.title}**\n${info.message}`).catch(() => null));
     }
+    } catch (outerErr) {
+      console.error('Discord prefix command error:', outerErr);
+      const info = await explainDiscordError(message.guild, outerErr, {
+        targetUserId: message.mentions.users.first()?.id ?? null,
+      });
+      await replyWithNoticeCard(message, {
+        title: info.title,
+        subtitle: message.guild.name,
+        message: info.message,
+        tone: 'error',
+        avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+      }).catch(() => message.reply(`❌ **${info.title}**\n${info.message}`).catch(() => null));
+    }
+  });
+
+  client.on('roleDelete', async (deletedRole) => {
+    const record = findPrivateRoleById(deletedRole.guild.id, deletedRole.id);
+    if (!record) return;
+    await deleteVoiceRoomsLinkedToPrivateRole(
+      deletedRole.guild,
+      deletedRole.id,
+      'تم حذف الرول الخاص من السيرفر',
+    ).catch(() => null);
+    messageRefs.delete(deletedRole.id);
+    deletePrivateRole(deletedRole.guild.id, deletedRole.id);
   });
 
   // Auto-update card when a role's name, color, or icon is changed directly in Discord
@@ -2120,6 +2561,8 @@ function attachBotHandlers(client: Client): void {
     if (
       oldRole.name === newRole.name &&
       oldRole.color === newRole.color &&
+      oldRole.colors?.primaryColor === newRole.colors?.primaryColor &&
+      oldRole.colors?.secondaryColor === newRole.colors?.secondaryColor &&
       oldRole.icon === newRole.icon
     ) {
       return;
@@ -2146,7 +2589,17 @@ function attachBotHandlers(client: Client): void {
     for (const rid of changedRoleIds) {
       const record = findPrivateRoleById(newMember.guild.id, rid);
       if (!record) continue;
-      const synced = await syncPrivateRoleFromDiscord(newMember.guild, rid);
+      const syncOpts = newSet.has(rid)
+        ? {
+            addedMember: {
+              id: newMember.id,
+              username: newMember.user.username,
+              displayName: newMember.displayName,
+              avatarUrl: newMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            },
+          }
+        : { removedMemberId: newMember.id };
+      const synced = await syncPrivateRoleFromDiscord(newMember.guild, rid, syncOpts);
       if (synced) {
         await refreshTrackedRoleMessage(newMember.guild, synced);
       }
@@ -2168,6 +2621,7 @@ function attachBotHandlers(client: Client): void {
         const cmd = interaction.commandName;
 
         if (cmd === 'تعيين-المانح' || cmd === 'تحديد-المانح' || cmd === 'set-granter') {
+          await interaction.deferReply({ ephemeral: true });
           if (interaction.user.id !== guild.ownerId) {
             const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(
@@ -2217,6 +2671,7 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (cmd === 'تعيين-ناقل') {
+          await interaction.deferReply({ ephemeral: true });
           if (interaction.user.id !== guild.ownerId) {
             const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(
@@ -2339,35 +2794,125 @@ function attachBotHandlers(client: Client): void {
 
         if (cmd === 'سحب-رول') {
           const caller = await guild.members.fetch(interaction.user.id);
+          const targetUser = interaction.options.getUser('العضو', true);
+          const targetMember = await guild.members.fetch(targetUser.id).catch(() => null);
+
           if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+            await interaction.deferReply({ ephemeral: true });
+            const callerOwned = await findOrRecoverPrivateRoleByOwner(guild, interaction.user.id);
+            if (
+              callerOwned &&
+              targetMember &&
+              targetUser.id !== callerOwned.ownerId &&
+              (targetMember.roles.cache.has(callerOwned.roleId) ||
+                callerOwned.members.some((m) => m.id === targetUser.id))
+            ) {
+              const discordRole = await guild.roles.fetch(callerOwned.roleId).catch(() => null);
+              if (discordRole && targetMember.roles.cache.has(discordRole.id)) {
+                if (!discordRole.editable) {
+                  const hierarchy = getBotHierarchyHint(guild, discordRole);
+                  await replyWithNoticeCard(interaction, {
+                    title: hierarchy.title,
+                    subtitle: callerOwned.name,
+                    message: hierarchy.message,
+                    tone: 'error',
+                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                  });
+                  return;
+                }
+                await targetMember.roles.remove(discordRole);
+                const synced =
+                  (await syncPrivateRoleFromDiscord(guild, callerOwned.roleId, {
+                    removedMemberId: targetMember.id,
+                  })) ?? callerOwned;
+                await refreshTrackedRoleMessage(guild, synced);
+                await replyWithNoticeCard(interaction, {
+                  title: 'تمت إزالة العضو من رولك',
+                  subtitle: synced.name,
+                  message: `تمت إزالة ${targetMember.displayName || targetUser.username} من رول «${synced.name}» فقط مع بقاء الرول كما هو.`,
+                  tone: 'success',
+                  avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 128 }),
+                });
+                return;
+              }
+            }
+
             const hintMsg = guildCfg.granterRoleName
               ? `عذراً، سحب الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
               : 'عذراً، سحب الرولات الخاصة مخصص لأونر السيرفر وحاملي رتبة المنح فقط.';
-            await replyWithNoticeCard(
-              interaction,
-              {
-                title: 'غير مصرح لك بالسحب',
-                subtitle: guild.name,
-                message: hintMsg,
-                tone: 'error',
-                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-              },
-              { ephemeral: true },
-            );
+            await replyWithNoticeCard(interaction, {
+              title: 'غير مصرح لك بالسحب',
+              subtitle: guild.name,
+              message: hintMsg,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
             return;
           }
 
           await interaction.deferReply();
-          const targetUser = interaction.options.getUser('العضو', true);
-          const targetMember = await guild.members.fetch(targetUser.id).catch(() => null);
+          const callerOwned = await findOrRecoverPrivateRoleByOwner(guild, interaction.user.id);
+          if (
+            callerOwned &&
+            targetMember &&
+            targetUser.id !== callerOwned.ownerId &&
+            (targetMember.roles.cache.has(callerOwned.roleId) ||
+              callerOwned.members.some((m) => m.id === targetUser.id))
+          ) {
+            const discordRole = await guild.roles.fetch(callerOwned.roleId).catch(() => null);
+            if (discordRole && targetMember.roles.cache.has(discordRole.id)) {
+              if (!discordRole.editable) {
+                const hierarchy = getBotHierarchyHint(guild, discordRole);
+                await replyWithNoticeCard(interaction, {
+                  title: hierarchy.title,
+                  subtitle: callerOwned.name,
+                  message: hierarchy.message,
+                  tone: 'error',
+                  avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                });
+                return;
+              }
+              await targetMember.roles.remove(discordRole);
+              const synced =
+                (await syncPrivateRoleFromDiscord(guild, callerOwned.roleId, {
+                  removedMemberId: targetMember.id,
+                })) ?? callerOwned;
+              await refreshTrackedRoleMessage(guild, synced);
+              await replyWithNoticeCard(interaction, {
+                title: 'تمت إزالة العضو من رولك',
+                subtitle: synced.name,
+                message: `تمت إزالة ${targetMember.displayName || targetUser.username} من رول «${synced.name}» فقط مع بقاء الرول كما هو.`,
+                tone: 'success',
+                avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+          }
+
           const ownedRole = await findOrRecoverPrivateRoleByOwner(guild, targetUser.id);
           if (!ownedRole) {
+            const heldRole = findHeldNonOwnedPrivateRole(guild, targetUser.id);
             await replyWithNoticeCard(interaction, {
               title: 'لا يوجد رول خاص للسحب',
               subtitle: targetMember?.displayName || targetUser.username,
-              message: `العضو ${targetMember?.displayName || targetUser.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
+              message: heldRole
+                ? `العضو ${targetMember?.displayName || targetUser.username} لا يملك رولاً باسمه (هو فقط عضو في رول «${heldRole.name}» المملوك لـ ${heldRole.ownerDisplayName || heldRole.ownerUsername}).\nلإزالته من الرول فقط استخدم زر «إزالة عضو» في بطاقة !رولي.`
+                : `العضو ${targetMember?.displayName || targetUser.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
               tone: 'info',
               avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          const ownedDiscordRole = await guild.roles.fetch(ownedRole.roleId).catch(() => null);
+          if (ownedDiscordRole && !ownedDiscordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, ownedDiscordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: ownedRole.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             });
             return;
           }
@@ -2390,6 +2935,7 @@ function attachBotHandlers(client: Client): void {
         if (cmd === 'نقل-ملكية') {
           const caller = await guild.members.fetch(interaction.user.id);
           if (!hasTransferPermission(caller, guildCfg)) {
+            await interaction.deferReply({ ephemeral: true });
             await replyWithNoticeCard(
               interaction,
               {
@@ -2476,6 +3022,17 @@ function attachBotHandlers(client: Client): void {
             });
             return;
           }
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: sourceRole.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
 
           await toMember.roles.add(discordRole);
           await fromMember.roles.remove(discordRole).catch(() => null);
@@ -2502,11 +3059,18 @@ function attachBotHandlers(client: Client): void {
         if (cmd === 'الرولات') {
           await interaction.deferReply();
           await autoRecoverGuildPrivateRoles(guild);
+          const liveRoles = await guild.roles.fetch().catch(() => guild.roles.cache);
           const guildCfg = getOrCreateGuildConfig(guild.id, {
             guildName: guild.name,
             guildIconUrl: guild.iconURL({ extension: 'png', size: 128 }),
             supportsDualColor: guildSupportsDualColors(guild),
           });
+          for (const rid of Object.keys(guildCfg.privateRoles)) {
+            if (liveRoles && !liveRoles.has(rid)) {
+              deletePrivateRole(guild.id, rid);
+              messageRefs.delete(rid);
+            }
+          }
           const rolesList = Object.values(guildCfg.privateRoles).sort(
             (a, b) => b.memberCount - a.memberCount,
           );
@@ -2524,6 +3088,7 @@ function attachBotHandlers(client: Client): void {
 
         if (cmd === 'إعداد-الرومات') {
           if (interaction.user.id !== guild.ownerId) {
+            await interaction.deferReply({ ephemeral: true });
             const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(
               interaction,
@@ -2579,6 +3144,7 @@ function attachBotHandlers(client: Client): void {
 
         if (cmd === 'حذف-كل-الرولات') {
           if (interaction.user.id !== guild.ownerId) {
+            await interaction.deferReply({ ephemeral: true });
             const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(
               interaction,
@@ -2624,6 +3190,7 @@ function attachBotHandlers(client: Client): void {
         if (cmd === 'رول' || cmd === 'إنشاء-رول' || cmd === 'create-private-role') {
           const caller = await guild.members.fetch(interaction.user.id);
           if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+            await interaction.deferReply({ ephemeral: true });
             const hintMsg = guildCfg.granterRoleName
               ? `عذراً، إنشاء الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
               : 'عذراً، هذا الأمر مخصص لأونر السيرفر أو لحاملي رتبة المنح بعد تعيينها بأمر /تعيين-المانح.';
@@ -2732,24 +3299,17 @@ function attachBotHandlers(client: Client): void {
             });
             return;
           }
-          if (parsedColor.secondaryHex && !guildSupportsDualColors(guild)) {
-            await replyWithNoticeCard(interaction, {
-              title: 'السيرفر لا يدعم اللونين',
-              subtitle: `اللون المطلوب: ${parsedColor.labelAr}`,
-              message: DUAL_COLOR_UNSUPPORTED_ERROR,
-              tone: 'warning',
-              avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
-          }
           const primaryHex = parsedColor.primaryHex;
           const secondaryHex = parsedColor.secondaryHex;
+          const rawPrimaryInt = hexToInt(primaryHex);
+          const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
 
           const createdRole = await guild.roles.create({
             name: roleName,
-            color: hexToInt(primaryHex),
+            colors: { primaryColor: safePrimaryInt },
             reason: `Private VIP Role (${parsedDuration.durationLabel}) owned by ${ownerUser.username}`,
           });
+          await ensurePrivateRoleColorPriority(guild, createdRole);
 
           if (secondaryHex) {
             const { usedDualColor } = await applyDiscordRoleColor(
@@ -2818,6 +3378,7 @@ function attachBotHandlers(client: Client): void {
         if (cmd === 'ربط-رول' || cmd === 'link-private-role') {
           const caller = await guild.members.fetch(interaction.user.id);
           if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+            await interaction.deferReply({ ephemeral: true });
             const hintMsg = guildCfg.granterRoleName
               ? `عذراً، ربط الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
               : 'عذراً، هذا الأمر مخصص لأونر السيرفر أو لحاملي رتبة المنح بعد تعيينها.';
@@ -2851,6 +3412,17 @@ function attachBotHandlers(client: Client): void {
             });
             return;
           }
+          if (!fullRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, fullRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: fullRole.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
 
           const ownerMember = await guild.members.fetch(ownerUser.id);
           const existingOwned = await findOrRecoverPrivateRoleByOwner(guild, ownerUser.id);
@@ -2870,15 +3442,19 @@ function attachBotHandlers(client: Client): void {
           if (!ownerMember.roles.cache.has(fullRole.id)) {
             await ownerMember.roles.add(fullRole);
           }
+          await ensurePrivateRoleColorPriority(guild, fullRole);
 
-          const colorHex = fullRole.color ? intToHex(fullRole.color) : '#4F8BFF';
+          const primaryColorInt = fullRole.colors?.primaryColor ?? fullRole.color;
+          const secondaryColorInt = fullRole.colors?.secondaryColor ?? null;
+          const colorHex = primaryColorInt ? intToHex(primaryColorInt) : '#4F8BFF';
+          const secondaryHex = secondaryColorInt && secondaryColorInt !== 0 ? intToHex(secondaryColorInt) : null;
           const record = upsertPrivateRole({
             roleId: fullRole.id,
             guildId: guild.id,
             name: fullRole.name,
             primaryColor: colorHex,
-            secondaryColor: null,
-            colorLabel: colorHex,
+            secondaryColor: secondaryHex,
+            colorLabel: secondaryHex ? `${colorHex} + ${secondaryHex}` : colorHex,
             iconUrl: fullRole.iconURL({ extension: 'png', size: 256 }),
             ownerId: ownerUser.id,
             ownerUsername: ownerUser.username,
@@ -2930,6 +3506,17 @@ function attachBotHandlers(client: Client): void {
               title: 'تعذر العثور على الرول',
               subtitle: ownedRole.name,
               message: 'لم يتم العثور على الرول داخل إعدادات السيرفر.',
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: ownedRole.name,
+              message: hierarchy.message,
               tone: 'error',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             });
@@ -3030,7 +3617,7 @@ function attachBotHandlers(client: Client): void {
           await handleVoicePanelButton(interaction, guild);
           return;
         }
-        const [action, targetId] = interaction.customId.split(':');
+        const [action, targetId, extraArg] = interaction.customId.split(':');
         if (!targetId) return;
 
         if (action === 'guild_wipe_confirm' || action === 'guild_wipe_cancel') {
@@ -3105,8 +3692,22 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (action === 'pr_members') {
+          await interaction.deferReply();
           const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
-          await replyWithMembersCard(interaction, synced, true);
+          await replyWithMembersCard(interaction, synced, 1, false);
+          return;
+        }
+
+        if (action === 'pr_members_info') {
+          await interaction.deferUpdate();
+          return;
+        }
+
+        if (action === 'pr_members_prev' || action === 'pr_members_next') {
+          await interaction.deferUpdate();
+          const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
+          const requestedPage = Number.parseInt(extraArg || '1', 10) || 1;
+          await replyWithMembersCard(interaction, synced, requestedPage, false);
           return;
         }
 
@@ -3176,6 +3777,7 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (action === 'pr_icon') {
+          await interaction.deferReply({ ephemeral: true });
           const pendingKey = `${guild.id}:${interaction.channelId}:${interaction.user.id}`;
           pendingIconUploads.set(pendingKey, {
             roleId,
@@ -3201,7 +3803,7 @@ function attachBotHandlers(client: Client): void {
               subtitle: record.name,
               message: hasMsgIntent
                 ? 'أرسل الصورة الآن في هذه القناة (بدون رابط) خلال 5 دقائق وسيتم تعيينها للرول وتحديث البطاقة فوراً — أو استخدم /تغيير-صورة.'
-                : 'أرسل الصورة الآن في هذه القناة مع منشن البوت أو استخدم أمر /تغيير-صورة لرفع الصورة مباشرة من جهازك.',
+                : 'ارفع الصورة مباشرة باستخدام أمر /تغيير-صورة، أو أدخل رابطاً أو أزل الصورة من الأزرار بالأسفل.',
               tone: 'info',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             },
@@ -3228,6 +3830,17 @@ function attachBotHandlers(client: Client): void {
         if (action === 'pr_icon_clear') {
           await interaction.deferReply({ ephemeral: true });
           const discordRole = await guild.roles.fetch(roleId).catch(() => null);
+          if (discordRole && !discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: record.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
           if (discordRole) {
             await applyDiscordRoleIcon(discordRole, null);
           }
@@ -3244,6 +3857,7 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (action === 'pr_give') {
+          await interaction.deferReply({ ephemeral: true });
           const select = new UserSelectMenuBuilder()
             .setCustomId(`pr_give_select:${roleId}`)
             .setPlaceholder('اختر العضو لمنحه الرول الخاص')
@@ -3267,45 +3881,92 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (action === 'pr_remove') {
+          await interaction.deferReply({ ephemeral: true });
           const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
-          const removable = synced.members.filter((m) => m.id !== synced.ownerId).slice(0, 25);
-          if (removable.length === 0) {
+          const freshRole = await guild.roles.fetch(roleId).catch(() => null);
+          const mergedMap = new Map<string, RoleMemberInfo>();
+          for (const m of synced.members) {
+            if (m.id !== synced.ownerId) mergedMap.set(m.id, m);
+          }
+          if (freshRole) {
+            for (const m of freshRole.members.values()) {
+              if (!m.user.bot && m.id !== synced.ownerId) {
+                mergedMap.set(m.id, {
+                  id: m.id,
+                  username: m.user.username,
+                  displayName: m.displayName,
+                  avatarUrl: m.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                });
+              }
+            }
+          }
+          const removable = Array.from(mergedMap.values()).slice(0, 25);
+
+          if (removable.length > 0) {
+            const select = new StringSelectMenuBuilder()
+              .setCustomId(`pr_remove_select:${roleId}`)
+              .setPlaceholder('اختر العضو لإزالة الرول منه فقط')
+              .addOptions(
+                removable.map((m) => {
+                  const safeLabel = (m.displayName || m.username || m.id).trim().slice(0, 90) || 'عضو';
+                  const safeDesc = (m.username ? `@${m.username}` : 'عضو في الرول').trim().slice(0, 90) || 'عضو';
+                  return {
+                    label: safeLabel,
+                    description: safeDesc,
+                    value: m.id,
+                  };
+                }),
+              );
             await replyWithNoticeCard(
               interaction,
               {
-                title: 'لا يوجد أعضاء للإزالة',
+                title: 'إزالة الرول من عضو',
                 subtitle: synced.name,
-                message: 'لا يوجد أعضاء آخرون في هذا الرول غير مالك الرول الرسمي.',
+                message: `اختر الشخص الذي تريد إزالة رول «${synced.name}» منه فقط (سيبقى الرول موجوداً ولن يُحذف).`,
                 tone: 'info',
                 avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
               },
-              { ephemeral: true },
+              {
+                ephemeral: true,
+                components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
+              },
             );
             return;
           }
-          const select = new StringSelectMenuBuilder()
-            .setCustomId(`pr_remove_select:${roleId}`)
-            .setPlaceholder('اختر العضو لإزالته من الرول')
-            .addOptions(
-              removable.map((m) => ({
-                label: m.displayName.slice(0, 90),
-                description: `@${m.username}`.slice(0, 90),
-                value: m.id,
-              })),
+
+          if (synced.memberCount > 1) {
+            const userSelect = new UserSelectMenuBuilder()
+              .setCustomId(`pr_remove_user_select:${roleId}`)
+              .setPlaceholder('اختر الشخص لإزالة الرول منه فقط')
+              .setMinValues(1)
+              .setMaxValues(1);
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: 'إزالة الرول من عضو',
+                subtitle: synced.name,
+                message: `اختر الشخص من القائمة بالأسفل لإزالة رول «${synced.name}» منه فقط (سيبقى الرول موجوداً ولن يُحذف).`,
+                tone: 'info',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              {
+                ephemeral: true,
+                components: [new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(userSelect)],
+              },
             );
+            return;
+          }
+
           await replyWithNoticeCard(
             interaction,
             {
-              title: 'إزالة عضو من الرول',
+              title: 'لا يوجد أعضاء للإزالة',
               subtitle: synced.name,
-              message: `اختر العضو من القائمة بالأسفل لإزالته من رول ${synced.name}.`,
-              tone: 'warning',
+              message: 'لا يوجد أعضاء آخرون في هذا الرول غير مالك الرول الرسمي.',
+              tone: 'info',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             },
-            {
-              ephemeral: true,
-              components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
-            },
+            { ephemeral: true },
           );
           return;
         }
@@ -3386,6 +4047,21 @@ function attachBotHandlers(client: Client): void {
             );
             return;
           }
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: hierarchy.title,
+                subtitle: record.name,
+                message: hierarchy.message,
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              { ephemeral: true },
+            );
+            return;
+          }
           await interaction.deferReply({ ephemeral: true });
           await discordRole.setName(newName);
           const updated = upsertPrivateRole({ ...record, name: newName });
@@ -3417,14 +4093,15 @@ function attachBotHandlers(client: Client): void {
             );
             return;
           }
-          if (parsed.secondaryHex && !guildSupportsDualColors(guild)) {
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
             await replyWithNoticeCard(
               interaction,
               {
-                title: 'السيرفر لا يدعم اللونين',
-                subtitle: `اللون المطلوب: ${parsed.labelAr}`,
-                message: DUAL_COLOR_UNSUPPORTED_ERROR,
-                tone: 'warning',
+                title: hierarchy.title,
+                subtitle: record.name,
+                message: hierarchy.message,
+                tone: 'error',
                 avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
               },
               { ephemeral: true },
@@ -3455,13 +4132,27 @@ function attachBotHandlers(client: Client): void {
             colorLabel: parsed.labelAr,
           });
           await refreshTrackedRoleMessage(guild, updated);
-          await replyWithNoticeCard(interaction, {
-            title: 'تم تحديث لون الرول',
-            subtitle: `${parsed.labelAr} (${parsed.primaryHex}${parsed.secondaryHex ? ` + ${parsed.secondaryHex}` : ''})`,
-            message: 'تم تطبيق اللون الجديد على الرول وتحديث بطاقتك بنجاح.',
-            tone: 'success',
-            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-          });
+          const freshRole = await guild.roles.fetch(roleId).catch(() => discordRole);
+          const blockingRole = freshRole
+            ? await findHigherColoredRoleConflict(guild, freshRole, record.ownerId)
+            : null;
+          if (blockingRole) {
+            await replyWithNoticeCard(interaction, {
+              title: 'تم حفظ اللون — تنبيه ترتيب الرول',
+              subtitle: `${parsed.labelAr} (${parsed.primaryHex}${parsed.secondaryHex ? ` + ${parsed.secondaryHex}` : ''})`,
+              message: `تم تطبيق اللون على رول «${updated.name}»، لكن لون اسمك في الشات قد يظهر بلون رول «${blockingRole.name}» لأنه مرتفع فوق ورولك «${updated.name}» نازل تحته في الترتيب.\nالحل: ارفع رول «${updated.name}» فوق «${blockingRole.name}» أو شِل اللون من «${blockingRole.name}» في Server Settings > Roles.`,
+              tone: 'warning',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+          } else {
+            await replyWithNoticeCard(interaction, {
+              title: 'تم تحديث لون الرول',
+              subtitle: `${parsed.labelAr} (${parsed.primaryHex}${parsed.secondaryHex ? ` + ${parsed.secondaryHex}` : ''})`,
+              message: 'تم تطبيق اللون الجديد على الرول ورفع ترتيبه ليظهر على الاسم وتحديث بطاقتك بنجاح.',
+              tone: 'success',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+          }
           return;
         }
 
@@ -3481,8 +4172,23 @@ function attachBotHandlers(client: Client): void {
             );
             return;
           }
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: hierarchy.title,
+                subtitle: record.name,
+                message: hierarchy.message,
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              { ephemeral: true },
+            );
+            return;
+          }
           await interaction.deferReply({ ephemeral: true });
-          await discordRole.setIcon(iconUrl).catch(() => null);
+          await applyDiscordRoleIcon(discordRole, iconUrl);
           const updated = upsertPrivateRole({ ...record, iconUrl });
           await refreshTrackedRoleMessage(guild, updated);
           await replyWithNoticeCard(interaction, {
@@ -3508,6 +4214,92 @@ function attachBotHandlers(client: Client): void {
           return;
         }
         const [menuType, roleId] = interaction.customId.split(':');
+        if (menuType === 'pr_remove_user_select' && roleId) {
+          const record = findPrivateRoleById(guild.id, roleId);
+          if (!record || interaction.user.id !== record.ownerId) {
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: 'غير مصرح لك بهذا الإجراء',
+                subtitle: record?.name || guild.name,
+                message: 'إزالة الأعضاء مخصصة لمالك الرول الرسمي فقط.',
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              { ephemeral: true },
+            );
+            return;
+          }
+
+          const targetUserId = interaction.values[0];
+          if (targetUserId === record.ownerId) {
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: 'لا يمكن إزالة المالك',
+                subtitle: record.name,
+                message: 'لا يمكن إزالة مالك الرول الرسمي من روله الخاص.',
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              { ephemeral: true },
+            );
+            return;
+          }
+
+          await interaction.deferUpdate();
+          const discordRole = await guild.roles.fetch(roleId).catch(() => null);
+          const targetMember = await guild.members.fetch(targetUserId).catch(() => null);
+          if (!discordRole || !targetMember) {
+            await replyWithNoticeCard(interaction, {
+              title: 'تعذر العثور على العضو أو الرول',
+              subtitle: record.name,
+              message: 'لم يتم العثور على العضو المختار أو الرول في السيرفر.',
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          if (!targetMember.roles.cache.has(discordRole.id)) {
+            await replyWithNoticeCard(interaction, {
+              title: 'العضو لا يملك هذا الرول',
+              subtitle: record.name,
+              message: `العضو ${targetMember.displayName || targetMember.user.username} لا يحمل رول «${record.name}» حالياً.`,
+              tone: 'info',
+              avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          if (!discordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, discordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: record.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          await targetMember.roles.remove(discordRole);
+          const synced =
+            (await syncPrivateRoleFromDiscord(guild, roleId, {
+              removedMemberId: targetMember.id,
+            })) ?? record;
+          await refreshTrackedRoleMessage(guild, synced);
+          await replyWithNoticeCard(interaction, {
+            title: 'تمت إزالة الرول من العضو',
+            subtitle: synced.name,
+            message: `تمت إزالة رول «${synced.name}» من ${targetMember.displayName || targetMember.user.username} فقط مع بقاء الرول كما هو وتحديث البطاقة.`,
+            tone: 'success',
+            avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
         if (menuType !== 'pr_give_select' || !roleId) return;
         const record = findPrivateRoleById(guild.id, roleId);
         if (!record || interaction.user.id !== record.ownerId) {
@@ -3551,9 +4343,29 @@ function attachBotHandlers(client: Client): void {
           return;
         }
 
+        if (!discordRole.editable) {
+          const hierarchy = getBotHierarchyHint(guild, discordRole);
+          await replyWithNoticeCard(interaction, {
+            title: hierarchy.title,
+            subtitle: record.name,
+            message: hierarchy.message,
+            tone: 'error',
+            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
         await targetMember.roles.add(discordRole);
         const roleIconFromDiscord = discordRole.iconURL({ extension: 'png', size: 256 });
-        const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
+        const synced =
+          (await syncPrivateRoleFromDiscord(guild, roleId, {
+            addedMember: {
+              id: targetMember.id,
+              username: targetMember.user.username,
+              displayName: targetMember.displayName,
+              avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            },
+          })) ?? record;
         const enrichedRole: PrivateRoleRecord =
           !synced.iconUrl && roleIconFromDiscord
             ? upsertPrivateRole({ ...synced, iconUrl: roleIconFromDiscord })
@@ -3648,23 +4460,34 @@ function attachBotHandlers(client: Client): void {
           return;
         }
 
+        if (!discordRole.editable) {
+          const hierarchy = getBotHierarchyHint(guild, discordRole);
+          await replyWithNoticeCard(interaction, {
+            title: hierarchy.title,
+            subtitle: record.name,
+            message: hierarchy.message,
+            tone: 'error',
+            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
         await targetMember.roles.remove(discordRole);
-        const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
+        const synced =
+          (await syncPrivateRoleFromDiscord(guild, roleId, {
+            removedMemberId: targetMember.id,
+          })) ?? record;
         await refreshTrackedRoleMessage(guild, synced);
         await replyWithNoticeCard(interaction, {
-          title: 'تمت إزالة العضو',
+          title: 'تمت إزالة العضو من الرول',
           subtitle: synced.name,
-          message: `تمت إزالة ${targetMember.displayName || targetMember.user.username} من رول ${synced.name} وتحديث البطاقة.`,
+          message: `تمت إزالة ${targetMember.displayName || targetMember.user.username} من رول «${synced.name}» فقط مع بقاء الرول كما هو وتحديث البطاقة.`,
           tone: 'success',
           avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
         });
         return;
       }
     } catch (err) {
-      const apiCode =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? (err as { code?: unknown }).code
-          : undefined;
       const isVoiceInteraction =
         (interaction.isButton() && interaction.customId.startsWith('vc_')) ||
         (interaction.isModalSubmit() &&
@@ -3678,24 +4501,51 @@ function attachBotHandlers(client: Client): void {
       console.error('Discord interaction error:', err);
 
       if (interaction.isRepliable()) {
-        const message =
-          apiCode === 50013 && isVoiceInteraction
-            ? `البوت ينقصه صلاحية «إدارة القنوات (Manage Channels)» أو التحكم الصوتي في سيرفر «${guild.name}».\nافتح إعدادات السيرفر > Roles > رتبة البوت (VELOR ROLE أو ADMIN) وفعّل:\nManage Channels · Move Members · Mute Members`
-            : apiCode === 50013
-              ? `رفض ديسكورد العملية لنقص الصلاحيات (50013).\nارفع رتبة البوت (VELOR ROLE) أعلى من الرول المستهدف في إعدادات السيرفر > Roles وتأكد من تفعيل Manage Roles و Manage Channels.`
-              : 'حدث خطأ أثناء تنفيذ الأمر. تأكد من صلاحيات البوت في السيرفر وحاول مجدداً.';
+        const customIdRoleId =
+          'customId' in interaction && typeof interaction.customId === 'string' && interaction.customId.includes(':')
+            ? interaction.customId.split(':')[1]
+            : null;
+        const selectedUserId =
+          interaction.isUserSelectMenu() && interaction.values?.[0]
+            ? interaction.values[0]
+            : interaction.isStringSelectMenu() && interaction.customId.startsWith('pr_remove_select:') && interaction.values?.[0]
+              ? interaction.values[0]
+              : interaction.isChatInputCommand()
+                ? (interaction.options.getUser('العضو')?.id ?? null)
+                : null;
+        const selectedRoleId =
+          interaction.isRoleSelectMenu() && interaction.values?.[0]
+            ? interaction.values[0]
+            : interaction.isChatInputCommand()
+              ? (interaction.options.getRole('الرول')?.id ?? null)
+              : null;
 
-        await replyWithNoticeCard(
-          interaction,
-          {
-            title: apiCode === 50013 ? 'نقص في صلاحيات البوت' : 'تعذر تنفيذ العملية',
-            subtitle: guild.name,
-            message,
-            tone: 'error',
-            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-          },
-          { ephemeral: true },
-        ).catch(() => null);
+        const info = await explainDiscordError(guild, err, {
+          roleId: selectedRoleId || customIdRoleId,
+          targetUserId: selectedUserId,
+          isVoice: isVoiceInteraction,
+        });
+
+        try {
+          await replyWithNoticeCard(
+            interaction,
+            {
+              title: info.title,
+              subtitle: guild.name,
+              message: info.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            },
+            { ephemeral: true },
+          );
+        } catch {
+          const fallbackText = `❌ **${info.title}**\n${info.message}`;
+          if (interaction.deferred || interaction.replied) {
+            await interaction.editReply({ content: fallbackText }).catch(() => null);
+          } else {
+            await interaction.reply({ content: fallbackText, ephemeral: true }).catch(() => null);
+          }
+        }
       }
     }
   });

@@ -26,6 +26,7 @@ import {
   deleteAllServerRoles,
   deleteSingleServerRole,
   ensureBotConnected,
+  ensurePrivateRoleColorPriority,
   getBotClient,
   getBotStatus,
   guildSupportsDualColors,
@@ -624,10 +625,6 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
         res.status(400).json({ error: parsedColor.error || 'لون غير صالح.' });
         return;
       }
-      if (parsedColor.secondaryHex && !guildSupportsDualColors(liveGuild)) {
-        res.status(400).json({ error: DUAL_COLOR_UNSUPPORTED_ERROR });
-        return;
-      }
       const trimmedName = name?.trim() || '';
       if (trimmedName) {
         const nameCheck = validateGuildRoleName(liveGuild, guildCfg, trimmedName);
@@ -642,11 +639,14 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
         ownerMember.user.username
       ).trim();
       const finalRoleName = (trimmedName || `role of ${ownerDefaultName}`).slice(0, 80);
+      const rawPrimaryInt = hexToInt(parsedColor.primaryHex);
+      const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
       discordRole = await liveGuild.roles.create({
         name: finalRoleName,
-        color: hexToInt(parsedColor.primaryHex),
+        colors: { primaryColor: safePrimaryInt },
         reason: `Created via VIP Roles Dashboard for ${ownerMember.user.username}`,
       });
+      await ensurePrivateRoleColorPriority(liveGuild, discordRole);
       if (parsedColor.secondaryHex) {
         const { usedDualColor } = await applyDiscordRoleColor(
           liveGuild,
@@ -669,7 +669,8 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
       await ownerMember.roles.add(discordRole);
     }
 
-    const colorHex = discordRole.color ? intToHex(discordRole.color) : parsedColor.primaryHex;
+    const primaryInt = discordRole.colors?.primaryColor ?? discordRole.color;
+    const colorHex = primaryInt ? intToHex(primaryInt) : parsedColor.primaryHex;
     const members = discordRole.members.map((m) => ({
       id: m.id,
       username: m.user.username,
@@ -755,6 +756,14 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
   try {
     let updated: PrivateRoleRecord = { ...existing };
 
+    if (!discordRole.editable) {
+      const botName = liveGuild.members.me?.roles.highest.name || 'VELOR ROLE';
+      res.status(403).json({
+        error: `رول «${discordRole.name}» مرتفع فوق ورول البوت «${botName}» نازل تحته في إعدادات الرتب. ارفع رول البوت فوقه أولاً.`,
+      });
+      return;
+    }
+
     if (typeof name === 'string' && name.trim() && name.trim() !== existing.name) {
       const cleanName = name.trim().slice(0, 80);
       const nameCheck = validateGuildRoleName(liveGuild, guildCfg, cleanName);
@@ -780,10 +789,6 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
       const parsed = parseRoleColorInput(colorInput);
       if (!parsed.valid) {
         res.status(400).json({ error: parsed.error || 'لون غير صالح.' });
-        return;
-      }
-      if (parsed.secondaryHex && !guildSupportsDualColors(liveGuild)) {
-        res.status(400).json({ error: DUAL_COLOR_UNSUPPORTED_ERROR });
         return;
       }
       const { usedDualColor } = await applyDiscordRoleColor(
