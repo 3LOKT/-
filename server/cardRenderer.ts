@@ -1086,6 +1086,356 @@ export async function renderMembersCardPng(role: PrivateRoleRecord): Promise<Buf
   return canvas.toBuffer('image/png');
 }
 
+export interface RoleAddedDmCardOptions {
+  guildName: string;
+  addedMemberDisplayName: string;
+  addedMemberUsername: string;
+  addedMemberAvatarUrl?: string | null;
+  addedByDisplayName?: string | null;
+  roleIconUrl?: string | null;
+}
+
+export async function renderRoleAddedDmCardPng(
+  role: PrivateRoleRecord,
+  opts: RoleAddedDmCardOptions,
+): Promise<Buffer> {
+  ensureFonts();
+
+  const W = 940;
+  const H = 560;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+
+  drawRoundedRect(ctx, 0, 0, W, H, 26);
+  ctx.clip();
+
+  // 1. Cosmic Obsidian Base + Artwork
+  ctx.fillStyle = '#06080F';
+  ctx.fillRect(0, 0, W, H);
+
+  const bg = await getBackgroundImage();
+  if (bg) {
+    const scale = Math.max(W / bg.width, H / bg.height);
+    const drawW = bg.width * scale;
+    const drawH = bg.height * scale;
+    ctx.save();
+    ctx.globalAlpha = 0.86;
+    ctx.drawImage(bg, (W - drawW) / 2, (H - drawH) / 2, drawW, drawH);
+    ctx.restore();
+  }
+
+  // 2. Smoked-Obsidian Scrim + Role Color Ambient Auras
+  const scrim = ctx.createLinearGradient(0, 0, 0, H);
+  scrim.addColorStop(0, 'rgba(6, 9, 17, 0.56)');
+  scrim.addColorStop(0.5, 'rgba(6, 9, 17, 0.66)');
+  scrim.addColorStop(1, 'rgba(5, 7, 13, 0.86)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 0, W, H);
+
+  const primaryAura = ctx.createRadialGradient(W - 140, 140, 10, W - 140, 140, 340);
+  primaryAura.addColorStop(0, hexToRgba(role.primaryColor, 0.24));
+  primaryAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = primaryAura;
+  ctx.fillRect(0, 0, W, H);
+
+  if (role.secondaryColor) {
+    const secAura = ctx.createRadialGradient(160, 220, 10, 160, 220, 320);
+    secAura.addColorStop(0, hexToRgba(role.secondaryColor, 0.18));
+    secAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = secAura;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Outer brushed-silver hairline frame
+  drawRoundedRect(ctx, 1, 1, W - 2, H - 2, 25);
+  const outerBorder = ctx.createLinearGradient(0, 0, W, H);
+  outerBorder.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
+  outerBorder.addColorStop(0.5, hexToRgba(role.primaryColor, 0.38));
+  outerBorder.addColorStop(1, 'rgba(226, 232, 240, 0.35)');
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = outerBorder;
+  ctx.stroke();
+
+  // 3. Top-Left Pill Badge ("رول خاص" + astral star)
+  const pillX = 36;
+  const pillY = 28;
+  const pillW = 152;
+  const pillH = 38;
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 19);
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.84)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+  ctx.stroke();
+
+  drawFourPointStar(ctx, pillX + 24, pillY + pillH / 2, 9.5, 2.5, role.primaryColor || '#93C5FD');
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.font = '700 16px "TajawalBold", "KufiArabicBold", sans-serif';
+  ctx.fillStyle = '#F1F5F9';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('رول خاص', pillX + pillW - 18, pillY + pillH / 2 + 1);
+  ctx.restore();
+
+  // 4. Load Added Member Avatar, Role Icon, and Role Owner Avatar
+  const [memberAvatarImg, roleIconImg, ownerAvatarImg] = await Promise.all([
+    fetchRemoteImageSafe(opts.addedMemberAvatarUrl),
+    fetchRemoteImageSafe(opts.roleIconUrl ?? role.iconUrl),
+    fetchRemoteImageSafe(role.ownerAvatarUrl),
+  ]);
+
+  // 5. Upper-Right Header: Added Member Avatar + Title + Subtitle
+  const avCx = W - 92;
+  const avCy = 148;
+  const avR = 52;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(avCx, avCy, avR + 4, 0, Math.PI * 2);
+  const avRing = ctx.createLinearGradient(avCx - avR, avCy - avR, avCx + avR, avCy + avR);
+  avRing.addColorStop(0, role.primaryColor);
+  avRing.addColorStop(1, role.secondaryColor || '#E2E8F0');
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = avRing;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+  ctx.fillStyle = '#0D1320';
+  ctx.fill();
+
+  if (memberAvatarImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avCx, avCy, avR - 1, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(memberAvatarImg, avCx - avR, avCy - avR, avR * 2, avR * 2);
+    ctx.restore();
+  } else {
+    ctx.font = '700 32px "TajawalBold", "NotoSansBold", sans-serif';
+    ctx.fillStyle = '#E2E8F0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const initial = (opts.addedMemberDisplayName || opts.addedMemberUsername || 'V')
+      .slice(0, 1)
+      .toUpperCase();
+    ctx.fillText(initial, avCx, avCy + 2);
+  }
+  ctx.restore();
+
+  const headerTextX = W - 166;
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 36px "TajawalBold", "KufiArabicBold", sans-serif';
+  ctx.fillStyle = '#F8FAFC';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 12;
+  ctx.fillText('تمت إضافتك إلى الرول الخاص', headerTextX, 120, W - 230);
+
+  ctx.shadowBlur = 0;
+  ctx.font = '500 20px "TajawalMedium", "Tajawal", "NotoSans", sans-serif';
+  ctx.fillStyle = '#E2E8F0';
+  const addedLabel = opts.addedMemberDisplayName || opts.addedMemberUsername;
+  ctx.fillText(`أهلاً ${addedLabel} · أصبحت الآن ضمن أعضاء الرول`, headerTextX, 166, W - 230);
+
+  ctx.font = '500 17px "TajawalMedium", "Tajawal", "NotoSans", sans-serif';
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText(`في سيرفر: ${opts.guildName}`, headerTextX, 198, W - 230);
+  ctx.restore();
+
+  // 6. Chrome Hairline Divider
+  const divY = 232;
+  const divGrad = ctx.createLinearGradient(36, divY, W - 36, divY);
+  divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.08)');
+  divGrad.addColorStop(0.5, hexToRgba(role.primaryColor, 0.52));
+  divGrad.addColorStop(1, 'rgba(226, 232, 240, 0.14)');
+  ctx.beginPath();
+  ctx.moveTo(36, divY);
+  ctx.lineTo(W - 36, divY);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = divGrad;
+  ctx.stroke();
+
+  // 7. Two Frosted-Obsidian Glass Boxes: Role Details (Right) + Role Image (Left)
+  const boxY = 258;
+  const boxH = 216;
+  const gap = 18;
+  const leftBoxW = 264;
+  const rightBoxW = W - 72 - leftBoxW - gap; // 586
+  const leftBoxX = 36;
+  const rightBoxX = leftBoxX + leftBoxW + gap; // 318
+
+  const drawGlass = (x: number, w: number) => {
+    drawRoundedRect(ctx, x, boxY, w, boxH, 18);
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.78)';
+    ctx.fill();
+    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.17)';
+    ctx.stroke();
+  };
+
+  // --- Right Glass Box: Role Name + Owner + Duration/Color ---
+  drawGlass(rightBoxX, rightBoxW);
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = '500 17px "TajawalMedium", "Tajawal", sans-serif';
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText('اسم الرول الخاص', rightBoxX + rightBoxW - 24, boxY + 34);
+
+  // Role Color Dot + Role Name
+  const dotCx = rightBoxX + rightBoxW - 34;
+  const dotCy = boxY + 86;
+  ctx.beginPath();
+  ctx.arc(dotCx, dotCy, 10, 0, Math.PI * 2);
+  if (role.secondaryColor) {
+    const dGrad = ctx.createLinearGradient(dotCx - 10, dotCy, dotCx + 10, dotCy);
+    dGrad.addColorStop(0, role.primaryColor);
+    dGrad.addColorStop(0.5, role.primaryColor);
+    dGrad.addColorStop(0.51, role.secondaryColor);
+    dGrad.addColorStop(1, role.secondaryColor);
+    ctx.fillStyle = dGrad;
+  } else {
+    ctx.fillStyle = role.primaryColor;
+  }
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.stroke();
+
+  ctx.font = '700 30px "TajawalBold", "KufiArabicBold", "NotoSansBold", sans-serif';
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillText(role.name, dotCx - 22, dotCy + 1, rightBoxW - 84);
+
+  // Inner subtle separator line
+  ctx.beginPath();
+  ctx.moveTo(rightBoxX + 24, boxY + 132);
+  ctx.lineTo(rightBoxX + rightBoxW - 24, boxY + 132);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.12)';
+  ctx.stroke();
+
+  // Owner mini-avatar & info row
+  const miniCx = rightBoxX + rightBoxW - 42;
+  const miniCy = boxY + 174;
+  const miniR = 18;
+  ctx.beginPath();
+  ctx.arc(miniCx, miniCy, miniR, 0, Math.PI * 2);
+  ctx.fillStyle = '#151E30';
+  ctx.fill();
+  if (ownerAvatarImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(miniCx, miniCy, miniR, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(ownerAvatarImg, miniCx - miniR, miniCy - miniR, miniR * 2, miniR * 2);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.font = '700 15px "TajawalBold", "NotoSansBold", sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const ownerInitial = (opts.addedByDisplayName || role.ownerDisplayName || role.ownerUsername || 'V')
+      .slice(0, 1)
+      .toUpperCase();
+    ctx.fillText(ownerInitial, miniCx, miniCy + 1);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(miniCx, miniCy, miniR, 0, Math.PI * 2);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = hexToRgba(role.primaryColor, 0.65);
+  ctx.stroke();
+
+  const ownerLabel = opts.addedByDisplayName || role.ownerDisplayName || role.ownerUsername;
+  ctx.font = '500 18px "TajawalMedium", "Tajawal", sans-serif';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText(`مالك الرول: ${ownerLabel}`, miniCx - 28, miniCy + 1, rightBoxW - 260);
+
+  const durationText = role.expiresAt ? `المدة: ${formatRemainingDuration(role.expiresAt)}` : 'رول دائم';
+  ctx.textAlign = 'left';
+  ctx.font = '700 16px "TajawalBold", "Tajawal", sans-serif';
+  ctx.fillStyle = role.expiresAt ? '#93C5FD' : '#34D399';
+  ctx.fillText(durationText, rightBoxX + 24, miniCy + 1, 190);
+  ctx.restore();
+
+  // --- Left Glass Box: Role Icon Image ---
+  drawGlass(leftBoxX, leftBoxW);
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '500 17px "TajawalMedium", "Tajawal", sans-serif';
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText('صورة الرول', leftBoxX + leftBoxW / 2, boxY + 34);
+
+  const iconSize = 112;
+  const iconX = leftBoxX + Math.floor((leftBoxW - iconSize) / 2);
+  const iconY = boxY + 58;
+  drawRoundedRect(ctx, iconX, iconY, iconSize, iconSize, 22);
+  ctx.fillStyle = 'rgba(13, 19, 34, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = hexToRgba(role.primaryColor, 0.55);
+  ctx.stroke();
+
+  if (roleIconImg) {
+    ctx.save();
+    drawRoundedRect(ctx, iconX + 3, iconY + 3, iconSize - 6, iconSize - 6, 19);
+    ctx.clip();
+    const s = Math.max(iconSize / roleIconImg.width, iconSize / roleIconImg.height);
+    const iw = roleIconImg.width * s;
+    const ih = roleIconImg.height * s;
+    ctx.drawImage(
+      roleIconImg,
+      iconX + (iconSize - iw) / 2,
+      iconY + (iconSize - ih) / 2,
+      iw,
+      ih,
+    );
+    ctx.restore();
+  } else {
+    drawFourPointStar(
+      ctx,
+      iconX + iconSize / 2,
+      iconY + iconSize / 2,
+      30,
+      8,
+      role.primaryColor || '#93C5FD',
+    );
+  }
+
+  ctx.font = '500 15px "TajawalMedium", "Tajawal", sans-serif';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText(
+    roleIconImg ? 'شعار الرول الخاص' : 'أيقونة افتراضية',
+    leftBoxX + leftBoxW / 2,
+    boxY + 190,
+  );
+  ctx.restore();
+
+  // 8. Footer
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '500 15px "TajawalMedium", "Tajawal", sans-serif';
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+  ctx.fillText(
+    `VELOR ROLE · ${opts.guildName} · تم إرسال هذا الإشعار تلقائياً`,
+    W / 2,
+    H - 30,
+  );
+  ctx.restore();
+
+  return canvas.toBuffer('image/png');
+}
+
 export interface VoiceGuideTileSpec {
   id:
     | 'open'

@@ -34,6 +34,7 @@ import {
   renderActiveRolesListCardPng,
   renderMembersCardPng,
   renderNoticeCardPng,
+  renderRoleAddedDmCardPng,
   renderRoleCardPng,
   type NoticeCardOptions,
 } from './cardRenderer.ts';
@@ -891,17 +892,12 @@ function buildSlashCommands() {
       .setDescription('عرض بطاقة مرتبة بكل الرولات الخاصة النشطة وملاكها والوقت المتبقي'),
     new SlashCommandBuilder()
       .setName('إعداد-الرومات')
-      .setDescription('تجهيز قناة «اخترع رومك» — تُرسل لوحة التحكم وتفاصيل الروم داخل كل روم يُنشأ تلقائياً (للأونر)')
-      .addStringOption((opt) =>
+      .setDescription('حدد رومك الصوتي الأساسي لإنشاء الرومات تحته (أو أنشئ واحداً جديداً إذا لم تحدد روماً)')
+      .addChannelOption((opt) =>
         opt
-          .setName('اسم-الإنشاء')
-          .setDescription('اسم القناة الصوتية لإنشاء الرومات (الافتراضي: اخترع رومك)')
-          .setRequired(false),
-      )
-      .addStringOption((opt) =>
-        opt
-          .setName('اسم-القسم')
-          .setDescription('اسم الكاتجوري الحاضنة للرومات (الافتراضي: الرومات الصوتية)')
+          .setName('الروم')
+          .setDescription('اختر الروم الصوتي الموجود لديك ليصبح الأساسي مباشرة (بدون صنع روم جديد)')
+          .addChannelTypes(ChannelType.GuildVoice)
           .setRequired(false),
       )
       .addStringOption((opt) =>
@@ -914,6 +910,18 @@ function buildSlashCommands() {
         opt
           .setName('قفل-الشات')
           .setDescription('قفل شات الروم الصوتي افتراضياً عند إنشائه؟')
+          .setRequired(false),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('اسم-الإنشاء')
+          .setDescription('يُستخدم فقط إذا لم تختر روماً من الأعلى وتريد صنع روم جديد')
+          .setRequired(false),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('اسم-القسم')
+          .setDescription('اسم الكاتجوري فقط عند صنع روم جديد')
           .setRequired(false),
       ),
   ];
@@ -1099,6 +1107,20 @@ function attachBotHandlers(client: Client): void {
         }
       }
       await autoRecoverGuildPrivateRoles(guild);
+      const envGranterId = process.env.VELOR_GRANTER_ROLE_ID?.trim();
+      if (envGranterId) {
+        const cfg = getOrCreateGuildConfig(guild.id);
+        if (!cfg.granterRoleId) {
+          const granterRole =
+            guild.roles.cache.get(envGranterId) ??
+            (await guild.roles.fetch(envGranterId).catch(() => null));
+          if (granterRole) {
+            cfg.granterRoleId = granterRole.id;
+            cfg.granterRoleName = granterRole.name;
+            persistStore();
+          }
+        }
+      }
       await cleanupOrphanedVoiceRooms(guild).catch(() => null);
     }
     await sweepExpiredPrivateRoles(client);
@@ -1260,10 +1282,9 @@ function attachBotHandlers(client: Client): void {
     const rolyMatch = content.match(
       new RegExp(`^(?:${prefixPattern}!رولي|!\\s*رولي|رولي!|رولي|!roly|!myrole)(?=$|\\s|<@)(?:\\s*([\\s\\S]*))?$`, 'i'),
     );
-    const isBareBotMention = Boolean(mentionedBot && compact === '' && message.attachments.size === 0);
 
-    if (rolyMatch || isBareBotMention) {
-      const rolyArgs = (rolyMatch?.[1] || '').trim();
+    if (rolyMatch) {
+      const rolyArgs = (rolyMatch[1] || '').trim();
 
       if (rolyArgs) {
         const mentionIdMatch =
@@ -1807,8 +1828,11 @@ function attachBotHandlers(client: Client): void {
       return;
     }
 
-    // Prefix: !إعداد-الرومات — owner setup/refresh of Join-to-Create + read-only panel
-    if (/^(?:!إعداد-الرومات|!اعداد-الرومات|!إعداد_الرومات|!اعداد_الرومات|!setup-voice)(?=$|\s)/i.test(content)) {
+    // Prefix: !إعداد-الرومات / !تحديد-الروم — bind an existing voice channel (mentioned, named, or caller's current VC)
+    const voiceSetupPrefixMatch = content.match(
+      /^(?:!إعداد-الرومات|!اعداد-الرومات|!إعداد_الرومات|!اعداد_الرومات|!تحديد-الروم|!تعيين-الروم|!setup-voice)(?=$|\s|<#)(?:\s*([\s\S]*))?$/i,
+    );
+    if (voiceSetupPrefixMatch) {
       if (message.author.id !== message.guild.ownerId) {
         const ownerMember = await message.guild.members.fetch(message.guild.ownerId).catch(() => null);
         await replyWithNoticeCard(message, {
@@ -1821,12 +1845,71 @@ function attachBotHandlers(client: Client): void {
         return;
       }
 
+      const rawArg = (voiceSetupPrefixMatch[1] || '').trim();
+      await message.guild.channels.fetch().catch(() => null);
+      let targetVoiceId: string | null = null;
+      let targetCategoryId: string | null | undefined;
+
+      if (rawArg) {
+        const chMentionMatch = rawArg.match(/<#(\d{16,22})>/) || rawArg.match(/\b(\d{16,22})\b/);
+        if (chMentionMatch?.[1]) {
+          const matchedCh = message.guild.channels.cache.get(chMentionMatch[1]);
+          if (matchedCh && matchedCh.type === ChannelType.GuildVoice) {
+            targetVoiceId = matchedCh.id;
+            targetCategoryId = matchedCh.parentId ?? null;
+          }
+        } else {
+          const cleanQuery = rawArg.toLowerCase();
+          const matchedByName =
+            message.guild.channels.cache.find(
+              (ch) => ch.type === ChannelType.GuildVoice && ch.name.trim().toLowerCase() === cleanQuery,
+            ) ??
+            message.guild.channels.cache.find(
+              (ch) => ch.type === ChannelType.GuildVoice && ch.name.toLowerCase().includes(cleanQuery),
+            );
+          if (matchedByName && matchedByName.type === ChannelType.GuildVoice) {
+            targetVoiceId = matchedByName.id;
+            targetCategoryId = matchedByName.parentId ?? null;
+          }
+        }
+
+        if (!targetVoiceId) {
+          await replyWithNoticeCard(message, {
+            title: 'لم يتم العثور على الروم الصوتي',
+            subtitle: message.guild.name,
+            message: `لم أجد روماً صوتياً باسم «${rawArg}».\nادخل داخل الروم الذي تريده واكتب !إعداد-الرومات مباشرة، أو استخدم /إعداد-الرومات واختر خيار «الروم».`,
+            tone: 'warning',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+      } else {
+        const callerMember = await message.guild.members.fetch(message.author.id).catch(() => null);
+        const currentVc = callerMember?.voice?.channel;
+        if (currentVc && currentVc.type === ChannelType.GuildVoice) {
+          targetVoiceId = currentVc.id;
+          targetCategoryId = currentVc.parentId ?? null;
+        } else {
+          await replyWithNoticeCard(message, {
+            title: 'حدّد الروم الصوتي الأساسي',
+            subtitle: message.guild.name,
+            message: 'ادخل إلى الروم الصوتي الذي تريده أن يصبح أساسياً واكتب !إعداد-الرومات، أو اكتب !إعداد-الرومات متبوعاً باسم الروم أو منشنه، أو استخدم /إعداد-الرومات واختر خيار «الروم».',
+            tone: 'info',
+            badgeText: 'تحكم الروم',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+      }
+
       const setupRes = await setupOrRefreshVoicePanel(message.guild, {
-        autoCreateMissing: true,
+        hubChannelId: targetVoiceId,
+        categoryId: targetCategoryId,
+        autoCreateMissing: false,
       });
       if (!setupRes.ok) {
         await replyWithNoticeCard(message, {
-          title: 'تعذر إعداد الرومات الصوتية',
+          title: 'تعذر تعيين الروم الصوتي',
           subtitle: message.guild.name,
           message: setupRes.error || 'تأكد من منح البوت صلاحية Manage Channels.',
           tone: 'error',
@@ -1835,9 +1918,9 @@ function attachBotHandlers(client: Client): void {
         return;
       }
       await replyWithNoticeCard(message, {
-        title: 'تم تجهيز نظام الرومات الصوتية',
+        title: 'تم تحديد الروم الأساسي للرومات',
         subtitle: message.guild.name,
-        message: `قناة الإنشاء: «${setupRes.hubChannelName}»\nعند دخول أي عضو، يُنشأ رومه وتُرسل بطاقة التفاصيل والتحكم والأزرار الـ 15 داخل الروم نفسه وتتحدث تلقائياً.`,
+        message: `تم اعتماد روم «${setupRes.hubChannelName}» كروم أساسي مباشر.\nعند دخول أي عضو إليه، يُنشأ رومه الخاص تحته مباشرة وتُجدَّد لوحة التحكم داخله كل دقيقة.`,
         tone: 'success',
         badgeText: 'تحكم الروم',
         avatarUrl: message.guild.iconURL({ extension: 'png', size: 128 }),
@@ -2457,17 +2540,21 @@ function attachBotHandlers(client: Client): void {
           }
 
           await interaction.deferReply({ ephemeral: true });
+          const selectedRoom = interaction.options.getChannel('الروم');
           const hubName = interaction.options.getString('اسم-الإنشاء') || undefined;
           const categoryName = interaction.options.getString('اسم-القسم') || undefined;
           const nameTemplate = interaction.options.getString('قالب-الاسم') || undefined;
           const lockChatOpt = interaction.options.getBoolean('قفل-الشات');
 
           const setupRes = await setupOrRefreshVoicePanel(guild, {
+            hubChannelId: selectedRoom ? selectedRoom.id : undefined,
+            categoryId:
+              selectedRoom && 'parentId' in selectedRoom ? (selectedRoom.parentId ?? null) : undefined,
             hubName,
             categoryName,
             nameTemplate,
             lockChatByDefault: lockChatOpt === null ? undefined : lockChatOpt,
-            autoCreateMissing: true,
+            autoCreateMissing: selectedRoom ? false : true,
           });
           if (!setupRes.ok) {
             await replyWithNoticeCard(interaction, {
@@ -2480,9 +2567,9 @@ function attachBotHandlers(client: Client): void {
             return;
           }
           await replyWithNoticeCard(interaction, {
-            title: 'تم تجهيز نظام الرومات الصوتية',
+            title: selectedRoom ? 'تم تحديد الروم الأساسي بنجاح' : 'تم تجهيز نظام الرومات الصوتية',
             subtitle: guild.name,
-            message: `قناة الإنشاء: «${setupRes.hubChannelName}»\nعند دخول أي عضو، يُنشأ رومه وتُرسل بطاقة التفاصيل والتحكم والأزرار الـ 15 داخل الروم نفسه وتتحدث تلقائياً.`,
+            message: `الروم الأساسي: «${setupRes.hubChannelName}»\nعند دخول أي عضو إليه، يُنشأ رومه الخاص تحته مباشرة وتُرسل داخله لوحة التحكم التلقائية وتُجدَّد كل دقيقة.`,
             tone: 'success',
             badgeText: 'تحكم الروم',
             avatarUrl: guild.iconURL({ extension: 'png', size: 128 }),
@@ -3465,12 +3552,44 @@ function attachBotHandlers(client: Client): void {
         }
 
         await targetMember.roles.add(discordRole);
+        const roleIconFromDiscord = discordRole.iconURL({ extension: 'png', size: 256 });
         const synced = (await syncPrivateRoleFromDiscord(guild, roleId)) ?? record;
-        await refreshTrackedRoleMessage(guild, synced);
+        const enrichedRole: PrivateRoleRecord =
+          !synced.iconUrl && roleIconFromDiscord
+            ? upsertPrivateRole({ ...synced, iconUrl: roleIconFromDiscord })
+            : synced;
+        await refreshTrackedRoleMessage(guild, enrichedRole);
+
+        let dmDelivered = false;
+        if (!targetMember.user.bot) {
+          try {
+            const dmPng = await renderRoleAddedDmCardPng(enrichedRole, {
+              guildName: guild.name,
+              addedMemberDisplayName:
+                targetMember.displayName || targetMember.user.globalName || targetMember.user.username,
+              addedMemberUsername: targetMember.user.username,
+              addedMemberAvatarUrl: targetMember.displayAvatarURL({ extension: 'png', size: 256 }),
+              addedByDisplayName:
+                enrichedRole.ownerDisplayName || enrichedRole.ownerUsername || interaction.user.username,
+              roleIconUrl: roleIconFromDiscord || enrichedRole.iconUrl,
+            });
+            await targetMember.send({
+              files: [new AttachmentBuilder(dmPng, { name: `velor-role-added-${enrichedRole.roleId}.png` })],
+            });
+            dmDelivered = true;
+          } catch {
+            dmDelivered = false;
+          }
+        }
+
         await replyWithNoticeCard(interaction, {
           title: 'تم منح الرول بنجاح',
-          subtitle: synced.name,
-          message: `تم منح رول ${synced.name} إلى ${targetMember.displayName || targetMember.user.username} وتحديث البطاقة.`,
+          subtitle: enrichedRole.name,
+          message: targetMember.user.bot
+            ? `تم منح رول ${enrichedRole.name} إلى ${targetMember.displayName || targetMember.user.username} وتحديث البطاقة.`
+            : dmDelivered
+              ? `تم منح رول ${enrichedRole.name} إلى ${targetMember.displayName || targetMember.user.username}، وتم إرسال بطاقة الإشعار له بالخاص.`
+              : `تم منح رول ${enrichedRole.name} إلى ${targetMember.displayName || targetMember.user.username} وتحديث البطاقة (العضو مغلق رسائل الخاص).`,
           tone: 'success',
           avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
         });

@@ -438,23 +438,29 @@ export async function setupOrRefreshVoicePanel(
   await guild.channels.fetch().catch(() => null);
 
   try {
-    // 1. Category
-    let categoryId = opts.categoryId !== undefined ? opts.categoryId : current.categoryId;
-    let category = categoryId ? guild.channels.cache.get(categoryId) ?? null : null;
-    if ((!category || category.type !== ChannelType.GuildCategory) && autoCreate) {
-      const createdCat = await guild.channels.create({
-        name: (opts.categoryName || 'الرومات الصوتية').trim().slice(0, 90),
-        type: ChannelType.GuildCategory,
-        reason: 'VELOR ROLE — إنشاء كاتجوري نظام الرومات الصوتية',
-      });
-      category = createdCat;
-      categoryId = createdCat.id;
-    }
-
-    // 2. Hub voice channel ("اخترع رومك") — no separate text control channel needed!
+    // 1. Resolve target hub voice channel first so an explicitly chosen room never creates a spare category or channel
     let hubId = opts.hubChannelId !== undefined ? opts.hubChannelId : current.hubChannelId;
     let hub = hubId ? guild.channels.cache.get(hubId) ?? null : null;
+
+    let categoryId =
+      hub && hub.type === ChannelType.GuildVoice
+        ? hub.parentId ?? null
+        : opts.categoryId !== undefined
+          ? opts.categoryId
+          : current.categoryId;
+    let category = categoryId ? guild.channels.cache.get(categoryId) ?? null : null;
+
     if ((!hub || hub.type !== ChannelType.GuildVoice) && autoCreate) {
+      if (!category || category.type !== ChannelType.GuildCategory) {
+        const createdCat = await guild.channels.create({
+          name: (opts.categoryName || 'الرومات الصوتية').trim().slice(0, 90),
+          type: ChannelType.GuildCategory,
+          reason: 'VELOR ROLE — إنشاء كاتجوري نظام الرومات الصوتية',
+        });
+        category = createdCat;
+        categoryId = createdCat.id;
+      }
+
       const createdHub = await guild.channels.create({
         name: (opts.hubName || 'اخترع رومك').trim().slice(0, 90),
         type: ChannelType.GuildVoice,
@@ -472,13 +478,16 @@ export async function setupOrRefreshVoicePanel(
         hubChannelName: '',
         panelChannelName: '',
         categoryName: category?.name || null,
-        error: 'يرجى اختيار قناة «اخترع رومك» الصوتية أو تفعيل الإنشاء التلقائي.',
+        error: 'يرجى تحديد الروم الصوتي الأساسي من خيار «الروم» أو الدخول فيه وكتابة !إعداد-الرومات.',
       };
     }
 
+    const resolvedCategoryId = hub.parentId ?? category?.id ?? categoryId ?? null;
+    const resolvedCategory = resolvedCategoryId ? guild.channels.cache.get(resolvedCategoryId) ?? category : category;
+
     const saved = updateVoiceConfig(guild.id, {
       enabled: true,
-      categoryId: category?.id ?? categoryId ?? null,
+      categoryId: resolvedCategoryId,
       hubChannelId: hub.id,
       panelChannelId: null,
       panelMessageId: null,
@@ -498,7 +507,7 @@ export async function setupOrRefreshVoicePanel(
       config: saved,
       hubChannelName: hub.name,
       panelChannelName: 'داخل كل روم تلقائياً',
-      categoryName: category?.name || null,
+      categoryName: resolvedCategory?.name || null,
     };
   } catch (err) {
     if (isMissingPermissionsError(err)) {
@@ -551,11 +560,87 @@ export async function deleteVoiceRoomsLinkedToPrivateRole(
 }
 
 export async function cleanupOrphanedVoiceRooms(guild: Guild): Promise<void> {
+  await guild.channels.fetch().catch(() => null);
   const cfg = getOrCreateGuildConfig(guild.id);
-  const rooms = Object.values(cfg.activeVoiceRooms || {});
+
+  // Auto-recover hub channel without any Discord backup channel:
+  // 1) Optional VELOR_VOICE_HUB_ID env var if it belongs to this guild
+  // 2) Existing voice channel literally named "اخترع رومك"
+  let voiceCfg = getVoiceConfig(guild.id);
+  if (!voiceCfg.hubChannelId || !guild.channels.cache.has(voiceCfg.hubChannelId)) {
+    const envHubId = process.env.VELOR_VOICE_HUB_ID?.trim();
+    const envHub = envHubId ? guild.channels.cache.get(envHubId) : null;
+    const namedHub = guild.channels.cache.find(
+      (ch) => ch.type === ChannelType.GuildVoice && ch.name.trim() === 'اخترع رومك',
+    );
+    const recoveredHub =
+      envHub && envHub.type === ChannelType.GuildVoice
+        ? envHub
+        : namedHub && namedHub.type === ChannelType.GuildVoice
+          ? namedHub
+          : null;
+    if (recoveredHub) {
+      voiceCfg = updateVoiceConfig(guild.id, {
+        enabled: true,
+        hubChannelId: recoveredHub.id,
+        categoryId: recoveredHub.parentId ?? voiceCfg.categoryId ?? null,
+      });
+    }
+  }
+
+  // Recover active temp voice rooms after a restart by inspecting non-empty voice channels for our vc_ panel message
+  const botId = guild.client.user?.id;
+  if (botId) {
+    for (const ch of guild.channels.cache.values()) {
+      if (ch.type !== ChannelType.GuildVoice) continue;
+      if (ch.id === voiceCfg.hubChannelId || ch.members.size === 0) continue;
+      if (cfg.activeVoiceRooms?.[ch.id]) continue;
+
+      const msgs = await ch.messages.fetch({ limit: 8 }).catch(() => null);
+      if (!msgs) continue;
+      const panelMsg = msgs.find(
+        (m) =>
+          m.author.id === botId &&
+          m.components.some(
+            (row) =>
+              'components' in row &&
+              Array.isArray(row.components) &&
+              row.components.some(
+                (c: { customId?: string | null }) =>
+                  typeof c.customId === 'string' && c.customId.startsWith(VOICE_PANEL_BUTTON_PREFIX),
+              ),
+          ),
+      );
+      if (!panelMsg) continue;
+      const ownerMatch = panelMsg.content.match(/<@!?(\d{16,22})>/);
+      const ownerId = ownerMatch?.[1] ?? ch.members.find((m) => !m.user.bot)?.id;
+      if (!ownerId) continue;
+
+      const everyoneOw = ch.permissionOverwrites.cache.get(guild.roles.everyone.id);
+      const recoveredRoom: TempVoiceRoomRecord = {
+        channelId: ch.id,
+        guildId: guild.id,
+        ownerId,
+        name: ch.name,
+        userLimit: ch.userLimit || 0,
+        locked: Boolean(everyoneOw?.deny.has(PermissionFlagsBits.Connect)),
+        hidden: Boolean(everyoneOw?.deny.has(PermissionFlagsBits.ViewChannel)),
+        chatLocked: Boolean(everyoneOw?.deny.has(PermissionFlagsBits.SendMessages)),
+        allowedRoleId: null,
+        linkedPrivateRoleId: null,
+        blacklistUserIds: [],
+        mutedUserIds: [],
+        panelMessageId: panelMsg.id,
+        lastPanelResentAt: panelMsg.createdAt.toISOString(),
+        createdAt: (ch.createdAt ?? new Date()).toISOString(),
+      };
+      upsertActiveVoiceRoom(recoveredRoom);
+    }
+  }
+
+  const rooms = Object.values(getOrCreateGuildConfig(guild.id).activeVoiceRooms || {});
   if (rooms.length === 0) return;
 
-  await guild.channels.fetch().catch(() => null);
   for (const room of rooms) {
     const ch = guild.channels.cache.get(room.channelId);
     if (!ch || ch.type !== ChannelType.GuildVoice) {
