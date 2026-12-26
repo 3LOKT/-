@@ -29,6 +29,7 @@ import {
   deleteSingleServerRole,
   ensureBotConnected,
   ensurePrivateRoleColorPriority,
+  findOrRecoverPrivateRoleByOwner,
   getBotClient,
   getBotStatus,
   guildSupportsDualColors,
@@ -60,7 +61,6 @@ import {
 import {
   deletePrivateRole,
   findPrivateRoleById,
-  findPrivateRoleByOwner,
   getOrCreateGuildConfig,
   getStore,
   getVoiceConfig,
@@ -609,13 +609,32 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
   }
 
   try {
-    const ownerMember = await liveGuild.members.fetch(ownerId);
-    const existingOwned = findPrivateRoleByOwner(guildId, ownerMember.id);
-    if (existingOwned && existingOwned.roleId !== existingRoleId) {
+    const ownerMember = await liveGuild.members.fetch({ user: ownerId, force: true });
+    if (ownerMember.user.bot) {
+      res.status(400).json({ error: 'لا يمكن إنشاء أو ربط رول خاص بحساب بوت.' });
+      return;
+    }
+    const existingOwned = await findOrRecoverPrivateRoleByOwner(liveGuild, ownerMember.id);
+    if (existingOwned) {
       const existingDiscordRole = await liveGuild.roles.fetch(existingOwned.roleId).catch(() => null);
       if (existingDiscordRole) {
+        const liveOwnerName = (
+          ownerMember.displayName ||
+          ownerMember.user.globalName ||
+          ownerMember.user.username
+        ).trim();
         res.status(400).json({
-          error: `العضو ${ownerMember.displayName} عنده رول خاص بالفعل («${existingOwned.name}»).`,
+          error: `لا يمكن إنشاء أو ربط الرول لأن العضو ${liveOwnerName} لديه رول خاص بالفعل («${existingOwned.name}»).`,
+        });
+        return;
+      }
+      deletePrivateRole(guildId, existingOwned.roleId);
+    }
+    if (existingRoleId) {
+      const trackedRole = findPrivateRoleById(guildId, existingRoleId);
+      if (trackedRole && trackedRole.ownerId !== ownerMember.id) {
+        res.status(400).json({
+          error: `رول «${trackedRole.name}» مملوك بالفعل للعضو ${trackedRole.ownerDisplayName || trackedRole.ownerUsername} — استخدم نقل الملكية بدلاً من الربط.`,
         });
         return;
       }
@@ -829,7 +848,27 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
     }
 
     if (ownerId && ownerId !== existing.ownerId) {
-      const newOwner = await liveGuild.members.fetch(ownerId);
+      const newOwner = await liveGuild.members.fetch({ user: ownerId, force: true });
+      if (newOwner.user.bot) {
+        res.status(400).json({ error: 'لا يمكن نقل ملكية رول خاص إلى حساب بوت.' });
+        return;
+      }
+      const targetExisting = await findOrRecoverPrivateRoleByOwner(liveGuild, newOwner.id);
+      if (targetExisting) {
+        const targetDiscordRole = await liveGuild.roles.fetch(targetExisting.roleId).catch(() => null);
+        if (targetDiscordRole) {
+          const liveNewOwnerName = (
+            newOwner.displayName ||
+            newOwner.user.globalName ||
+            newOwner.user.username
+          ).trim();
+          res.status(400).json({
+            error: `لا يمكن نقل الملكية لأن العضو ${liveNewOwnerName} لديه رول خاص بالفعل («${targetExisting.name}»).`,
+          });
+          return;
+        }
+        deletePrivateRole(guildId, targetExisting.roleId);
+      }
       const oldOwner = await liveGuild.members.fetch(existing.ownerId).catch(() => null);
       const transferAuditReason = buildVelorAuditReason(
         `Private VIP role transferred via Dashboard to ${newOwner.user.username}`,

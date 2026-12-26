@@ -1391,6 +1391,7 @@ async function recoverPrivateRoleForInteraction(
   interaction?: {
     user?: { id: string };
     message?: {
+      interaction?: { commandName?: string | null } | null;
       interactionMetadata?: { user?: { id: string } | null } | null;
       fetchReference?: () => Promise<Message>;
     } | null;
@@ -1501,7 +1502,11 @@ async function recoverPrivateRoleForInteraction(
   if (!verifiedOwner && hasFullMemberCache && holders.length === 1) {
     verifiedOwner = holders[0];
   } else if (!verifiedOwner && interaction?.message) {
-    const slashMetaUserId = interaction.message.interactionMetadata?.user?.id;
+    const slashCmdName = interaction.message.interaction?.commandName;
+    const slashMetaUserId =
+      slashCmdName === 'رولي' || slashCmdName === 'my-role'
+        ? interaction.message.interactionMetadata?.user?.id
+        : undefined;
     verifiedOwner = await fetchIfHoldsRole(slashMetaUserId);
     if (!verifiedOwner && typeof interaction.message.fetchReference === 'function') {
       const refMsg = await interaction.message.fetchReference().catch(() => null);
@@ -1550,16 +1555,30 @@ function isRoleOfMemberName(roleName: string, member: GuildMember): boolean {
   );
 }
 
-async function findOrRecoverPrivateRoleByOwner(
+export async function findOrRecoverPrivateRoleByOwner(
   guild: Guild,
   userId: string,
 ): Promise<PrivateRoleRecord | null> {
   const existing = findPrivateRoleByOwner(guild.id, userId);
-  if (existing) return existing;
+  if (existing) {
+    const liveRole =
+      guild.roles.cache.get(existing.roleId) ??
+      (await guild.roles.fetch(existing.roleId).catch(() => null));
+    if (liveRole) return existing;
+    deletePrivateRole(guild.id, existing.roleId);
+    messageRefs.delete(existing.roleId);
+  }
 
   await autoRecoverGuildPrivateRoles(guild);
   const afterGuildScan = findPrivateRoleByOwner(guild.id, userId);
-  if (afterGuildScan) return afterGuildScan;
+  if (afterGuildScan) {
+    const liveRole =
+      guild.roles.cache.get(afterGuildScan.roleId) ??
+      (await guild.roles.fetch(afterGuildScan.roleId).catch(() => null));
+    if (liveRole) return afterGuildScan;
+    deletePrivateRole(guild.id, afterGuildScan.roleId);
+    messageRefs.delete(afterGuildScan.roleId);
+  }
 
   const member = await guild.members.fetch(userId).catch(() => null);
   if (!member) return null;
@@ -1598,9 +1617,9 @@ function buildSlashCommands() {
   return [
     new SlashCommandBuilder()
       .setName('تعيين-المانح')
-      .setDescription('تعيين الرتبة المخولة بإعطاء وسحب الرولات الخاصة في السيرفر (لأونر السيرفر فقط)')
+      .setDescription('تعيين الرتبة المخولة بإنشاء ومنح وحذف الرولات الخاصة في السيرفر (لأونر السيرفر فقط)')
       .addRoleOption((opt) =>
-        opt.setName('الرتبة').setDescription('الرتبة التي تستطيع منح وسحب الرولات الخاصة').setRequired(true),
+        opt.setName('الرتبة').setDescription('الرتبة التي تستطيع إنشاء ومنح وحذف الرولات الخاصة فقط').setRequired(true),
       ),
     new SlashCommandBuilder()
       .setName('تعيين-ناقل')
@@ -1690,9 +1709,18 @@ function buildSlashCommands() {
       ),
     new SlashCommandBuilder()
       .setName('سحب-رول')
-      .setDescription('سحب وحذف الرول الخاص من مالكه بالكامل (لرتبة المنح والأونر فقط)')
+      .setDescription('سحب وحذف الرول الخاص من مالكه بالكامل (لأونر السيرفر فقط)')
       .addUserOption((opt) =>
         opt.setName('العضو').setDescription('مالك الرول المراد سحب وحذف روله الخاص').setRequired(true),
+      ),
+    new SlashCommandBuilder()
+      .setName('حذف-رول')
+      .setDescription('حذف رول خاص من السيرفر عبر العضو أو الرول (للمانحين فقط)')
+      .addUserOption((opt) =>
+        opt.setName('العضو').setDescription('مالك الرول الخاص المراد حذفه').setRequired(false),
+      )
+      .addRoleOption((opt) =>
+        opt.setName('الرول').setDescription('أو اختر الرول الخاص المراد حذفه مباشرة').setRequired(false),
       ),
     new SlashCommandBuilder()
       .setName('نقل-ملكية')
@@ -1705,7 +1733,7 @@ function buildSlashCommands() {
       ),
     new SlashCommandBuilder()
       .setName('ربط-رول')
-      .setDescription('ربط رول موجود في السيرفر كرول خاص لعضو')
+      .setDescription('ربط رول موجود في السيرفر كرول خاص لعضو (لأونر السيرفر فقط)')
       .addRoleOption((opt) =>
         opt.setName('الرول').setDescription('الرول الموجود في السيرفر').setRequired(true),
       )
@@ -2260,7 +2288,7 @@ function attachBotHandlers(client: Client): void {
       await replyWithNoticeCard(message, {
         title: 'تم تعيين رتبة المنح بنجاح',
         subtitle: `الرتبة: ${targetRole.name}`,
-        message: `أصبحت رتبة ${targetRole.name} مخولة بإنشاء ومنح الرولات الخاصة للأعضاء عبر !رول @العضو أو /رول، وتم ربطها بلوحة التحكم.`,
+        message: `أصبحت رتبة ${targetRole.name} مخولة بإنشاء ومنح وحذف الرولات الخاصة للأعضاء عبر !رول أو !حذف-رول أو /حذف-رول، وتم ربطها بلوحة التحكم.`,
         tone: 'success',
         avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
       });
@@ -2380,9 +2408,203 @@ function attachBotHandlers(client: Client): void {
       return;
     }
 
-    // Prefix: !سحب @العضو (Remove member if targeting caller's own role member; otherwise revoke/delete owner's role — Granter + Owner only)
+    // Prefix: !حذف-رول @العضو أو @الرول (Granters only: delete a private role)
+    const deleteRoleMatch = content.match(
+      /^(?:!حذف-رول|!حذف_رول|!حذف\s+رول|حذف-رول!|!delete-role|!delrole)(?=$|\s|<@)(?:\s*([\s\S]*))?$/i,
+    );
+    if (deleteRoleMatch) {
+      const caller = await message.guild.members.fetch(message.author.id).catch(() => null);
+      if (!caller || !hasGrantPermission(caller, guildCfg.granterRoleId)) {
+        const hintMsg = guildCfg.granterRoleName
+          ? `عذراً، خيار حذف الرول مخصص للمانحين (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
+          : 'عذراً، خيار حذف الرول مخصص للمانحين وأونر السيرفر فقط بعد تعيين رتبة المنح.';
+        await replyWithNoticeCard(message, {
+          title: 'مخصص للمانحين فقط',
+          subtitle: message.guild.name,
+          message: hintMsg,
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const argsText = (deleteRoleMatch[1] || '').trim();
+      if (!argsText) {
+        await replyWithNoticeCard(message, {
+          title: 'حدد الرول أو العضو للحذف',
+          subtitle: message.guild.name,
+          message: 'يرجى منشن العضو مالك الرول أو منشن الرول نفسه، مثال:\n!حذف-رول @العضو  أو  !حذف-رول @الرول',
+          tone: 'info',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const roleMentionMatch = argsText.match(/<@&(\d{16,22})>/);
+      const userMentionMatch = argsText.match(/<@!?(\d{16,22})>/);
+      const rawIdMatch = !roleMentionMatch && !userMentionMatch ? argsText.match(/^(\d{16,22})$/) : null;
+
+      let targetRoleId: string | null = roleMentionMatch?.[1] ?? null;
+      let targetMember: GuildMember | null = null;
+
+      if (!targetRoleId && userMentionMatch?.[1]) {
+        targetMember = await message.guild.members
+          .fetch({ user: userMentionMatch[1], force: true })
+          .catch(() => null);
+      } else if (!targetRoleId && rawIdMatch?.[1]) {
+        const candidateId = rawIdMatch[1];
+        const fetchedRole = await message.guild.roles.fetch(candidateId).catch(() => null);
+        if (fetchedRole) {
+          targetRoleId = fetchedRole.id;
+        } else {
+          targetMember = await message.guild.members
+            .fetch({ user: candidateId, force: true })
+            .catch(() => null);
+        }
+      }
+
+      if (targetRoleId) {
+        const discordRole = await message.guild.roles.fetch(targetRoleId).catch(() => null);
+        if (!discordRole) {
+          await replyWithNoticeCard(message, {
+            title: 'تعذر العثور على الرول',
+            subtitle: message.guild.name,
+            message: 'لم يتم العثور على هذا الرول داخل السيرفر.',
+            tone: 'error',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+        if (discordRole.id === message.guild.id || discordRole.managed || discordRole.id === guildCfg.granterRoleId) {
+          await replyWithNoticeCard(message, {
+            title: 'لا يمكن حذف هذا الرول',
+            subtitle: discordRole.name,
+            message: 'لا يمكن حذف رول الإدارة أو رتبة المنح أو الرولات المدارة تلقائياً.',
+            tone: 'error',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+        if (!discordRole.editable) {
+          const hierarchy = getBotHierarchyHint(message.guild, discordRole);
+          await replyWithNoticeCard(message, {
+            title: hierarchy.title,
+            subtitle: discordRole.name,
+            message: hierarchy.message,
+            tone: 'error',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
+        const trackedRecord =
+          findPrivateRoleById(message.guild.id, discordRole.id) ??
+          (await recoverPrivateRoleForInteraction(message.guild, discordRole.id));
+        if (!trackedRecord) {
+          if (caller.id === message.guild.ownerId) {
+            const delRes = await deleteSingleServerRole(
+              message.guild,
+              discordRole.id,
+              `Role deleted via !حذف-رول by server owner ${message.author.username}`,
+            );
+            if (!delRes.ok) {
+              await replyWithNoticeCard(message, {
+                title: 'تعذر حذف الرول',
+                subtitle: discordRole.name,
+                message: delRes.error || 'تعذر حذف الرول المحدد.',
+                tone: 'error',
+                avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+            await replyWithNoticeCard(message, {
+              title: 'تم حذف الرول بنجاح',
+              subtitle: discordRole.name,
+              message: `تم حذف رول «${discordRole.name}» من السيرفر بنجاح.`,
+              tone: 'success',
+              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+          await replyWithNoticeCard(message, {
+            title: 'يمكن حذف الرولات الخاصة فقط',
+            subtitle: discordRole.name,
+            message: `رول «${discordRole.name}» ليس رولاً خاصاً مسجلاً — يقتصر حذف المانحين على الرولات الخاصة فقط.`,
+            tone: 'error',
+            avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
+        await revokePrivateRoleFromGuild(
+          message.guild,
+          trackedRecord,
+          `Private VIP role deleted via !حذف-رول by ${message.author.username}`,
+        );
+        await replyWithNoticeCard(message, {
+          title: 'تم حذف الرول الخاص بنجاح',
+          subtitle: trackedRecord.name,
+          message: `تم حذف رول «${trackedRecord.name}» الخاص بـ ${trackedRecord.ownerDisplayName || trackedRecord.ownerUsername} من السيرفر بنجاح.`,
+          tone: 'success',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      if (!targetMember) {
+        await replyWithNoticeCard(message, {
+          title: 'تعذر العثور على العضو أو الرول',
+          subtitle: message.guild.name,
+          message: 'يرجى منشن العضو أو الرول أو كتابة الآيدي بشكل صحيح، مثال: !حذف-رول @العضو',
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const ownedRole = await findOrRecoverPrivateRoleByOwner(message.guild, targetMember.id);
+      if (!ownedRole) {
+        await replyWithNoticeCard(message, {
+          title: 'لا يوجد رول خاص للحذف',
+          subtitle: targetMember.displayName || targetMember.user.username,
+          message: `العضو ${targetMember.displayName || targetMember.user.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
+          tone: 'info',
+          avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const ownedDiscordRole = await message.guild.roles.fetch(ownedRole.roleId).catch(() => null);
+      if (ownedDiscordRole && !ownedDiscordRole.editable) {
+        const hierarchy = getBotHierarchyHint(message.guild, ownedDiscordRole);
+        await replyWithNoticeCard(message, {
+          title: hierarchy.title,
+          subtitle: ownedRole.name,
+          message: hierarchy.message,
+          tone: 'error',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      await revokePrivateRoleFromGuild(
+        message.guild,
+        ownedRole,
+        `Private VIP role deleted via !حذف-رول by ${message.author.username}`,
+      );
+      await replyWithNoticeCard(message, {
+        title: 'تم حذف الرول الخاص بنجاح',
+        subtitle: ownedRole.name,
+        message: `تم حذف رول «${ownedRole.name}» من ${targetMember.displayName || targetMember.user.username} من السيرفر بنجاح.`,
+        tone: 'success',
+        avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+      });
+      return;
+    }
+
+    // Prefix: !سحب @العضو (Remove member if targeting caller's own role member; otherwise revoke/delete owner's role — Owner only)
     const revokeMatch = content.match(
-      /^(?:!سحب-رول|!سحب_رول|!سحب|!حذف-رول|سحب!|!revoke)(?=$|\s|<@)(?:\s*([\s\S]*))?$/i,
+      /^(?:!سحب-رول|!سحب_رول|!سحب|سحب!|!revoke)(?=$|\s|<@)(?:\s*([\s\S]*))?$/i,
     );
     if (revokeMatch) {
       const caller = await message.guild.members.fetch(message.author.id).catch(() => null);
@@ -2441,14 +2663,12 @@ function attachBotHandlers(client: Client): void {
         }
       }
 
-      if (!caller || !hasGrantPermission(caller, guildCfg.granterRoleId)) {
-        const hintMsg = guildCfg.granterRoleName
-          ? `عذراً، سحب الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
-          : 'عذراً، سحب الرولات الخاصة مخصص لأونر السيرفر وحاملي رتبة المنح فقط.';
+      if (!caller || caller.id !== message.guild.ownerId) {
+        const ownerMember = await message.guild.members.fetch(message.guild.ownerId).catch(() => null);
         await replyWithNoticeCard(message, {
-          title: 'غير مصرح لك بالسحب',
+          title: 'صلاحية الأونر فقط',
           subtitle: message.guild.name,
-          message: hintMsg,
+          message: `عذراً، سحب وحذف الرولات الخاصة للناس مخصص لأونر السيرفر فقط (${ownerMember?.displayName || 'المالك'})، والمانح مصرح له بالمنح والإنشاء فقط.`,
           tone: 'error',
           avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
         });
@@ -2557,8 +2777,8 @@ function attachBotHandlers(client: Client): void {
         return;
       }
 
-      const fromMember = await message.guild.members.fetch(mentionIds[0]).catch(() => null);
-      const toMember = await message.guild.members.fetch(mentionIds[1]).catch(() => null);
+      const fromMember = await message.guild.members.fetch({ user: mentionIds[0], force: true }).catch(() => null);
+      const toMember = await message.guild.members.fetch({ user: mentionIds[1], force: true }).catch(() => null);
       if (!fromMember || !toMember) {
         await replyWithNoticeCard(message, {
           title: 'تعذر العثور على أحد العضوين',
@@ -2603,15 +2823,31 @@ function attachBotHandlers(client: Client): void {
       }
 
       const targetExisting = await findOrRecoverPrivateRoleByOwner(message.guild, toMember.id);
-      if (targetExisting && targetExisting.roleId !== sourceRole.roleId) {
-        await replyWithNoticeCard(message, {
-          title: 'المالك الجديد يمتلك رولاً بالفعل',
-          subtitle: toMember.displayName,
-          message: `العضو ${toMember.displayName} يمتلك رولاً خاصاً مسجلاً بالفعل:\n«${targetExisting.name}»\nاسحب روله أولاً أو اختر عضواً آخر.`,
-          tone: 'warning',
-          avatarUrl: toMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
-        });
-        return;
+      if (targetExisting) {
+        await syncMemberProfileAcrossGuild(message.guild, toMember, [
+          targetExisting.ownerDisplayName,
+          targetExisting.ownerUsername,
+        ]).catch(() => null);
+        const refreshedTarget =
+          findPrivateRoleById(message.guild.id, targetExisting.roleId) ?? targetExisting;
+        const targetDiscordRole = await message.guild.roles
+          .fetch(refreshedTarget.roleId)
+          .catch(() => null);
+        if (targetDiscordRole) {
+          const liveToName = (
+            toMember.displayName ||
+            toMember.user.globalName ||
+            toMember.user.username
+          ).trim();
+          await replyWithNoticeCard(message, {
+            title: 'لديه رول خاص بالفعل',
+            subtitle: liveToName,
+            message: `لا يمكن نقل الملكية لأن العضو ${liveToName} لديه رول خاص بالفعل:\n«${refreshedTarget.name}»\nاسحب روله أولاً أو اختر عضواً آخر.`,
+            tone: 'warning',
+            avatarUrl: toMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
       }
 
       const discordRole = await message.guild.roles.fetch(sourceRole.roleId).catch(() => null);
@@ -3185,7 +3421,7 @@ function attachBotHandlers(client: Client): void {
             {
               title: 'تم تعيين رتبة المنح بنجاح',
               subtitle: `الرتبة: ${role.name}`,
-              message: `أصبحت رتبة ${role.name} مخولة بإنشاء ومنح الرولات الخاصة في السيرفر عبر !رول @العضو أو /رول، وتم ربطها بالداشبورد.`,
+              message: `أصبحت رتبة ${role.name} مخولة بإنشاء ومنح وحذف الرولات الخاصة في السيرفر عبر !رول أو !حذف-رول أو /حذف-رول، وتم ربطها بالداشبورد.`,
               tone: 'success',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             },
@@ -3321,7 +3557,7 @@ function attachBotHandlers(client: Client): void {
           const targetUser = interaction.options.getUser('العضو', true);
           const targetMember = await guild.members.fetch(targetUser.id).catch(() => null);
 
-          if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+          if (caller.id !== guild.ownerId) {
             await interaction.deferReply({ ephemeral: true });
             const callerOwned = await findOrRecoverPrivateRoleByOwner(guild, interaction.user.id);
             if (
@@ -3369,13 +3605,11 @@ function attachBotHandlers(client: Client): void {
               }
             }
 
-            const hintMsg = guildCfg.granterRoleName
-              ? `عذراً، سحب الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
-              : 'عذراً، سحب الرولات الخاصة مخصص لأونر السيرفر وحاملي رتبة المنح فقط.';
+            const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(interaction, {
-              title: 'غير مصرح لك بالسحب',
+              title: 'صلاحية الأونر فقط',
               subtitle: guild.name,
-              message: hintMsg,
+              message: `عذراً، سحب وحذف الرولات الخاصة للناس مخصص لأونر السيرفر فقط (${ownerMember?.displayName || 'المالك'})، والمانح مصرح له بالمنح والإنشاء فقط.`,
               tone: 'error',
               avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
             });
@@ -3472,6 +3706,180 @@ function attachBotHandlers(client: Client): void {
           return;
         }
 
+        if (cmd === 'حذف-رول') {
+          const caller = await guild.members.fetch(interaction.user.id);
+          if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+            await interaction.deferReply({ ephemeral: true });
+            const hintMsg = guildCfg.granterRoleName
+              ? `عذراً، خيار حذف الرول مخصص للمانحين (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
+              : 'عذراً، خيار حذف الرول مخصص للمانحين وأونر السيرفر فقط بعد تعيين رتبة المنح.';
+            await replyWithNoticeCard(
+              interaction,
+              {
+                title: 'مخصص للمانحين فقط',
+                subtitle: guild.name,
+                message: hintMsg,
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              },
+              { ephemeral: true },
+            );
+            return;
+          }
+
+          await interaction.deferReply();
+          const targetUser = interaction.options.getUser('العضو');
+          const targetRoleOpt = interaction.options.getRole('الرول');
+
+          if (!targetUser && !targetRoleOpt) {
+            await replyWithNoticeCard(interaction, {
+              title: 'حدد العضو أو الرول',
+              subtitle: guild.name,
+              message: 'يرجى اختيار العضو مالك الرول أو اختيار الرول الخاص المراد حذفه.',
+              tone: 'warning',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          if (targetRoleOpt) {
+            const discordRole = await guild.roles.fetch(targetRoleOpt.id).catch(() => null);
+            if (!discordRole) {
+              await replyWithNoticeCard(interaction, {
+                title: 'تعذر العثور على الرول',
+                subtitle: guild.name,
+                message: 'لم يتم العثور على الرول المحدد داخل السيرفر.',
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+            if (
+              discordRole.id === guild.id ||
+              discordRole.managed ||
+              discordRole.id === guildCfg.granterRoleId
+            ) {
+              await replyWithNoticeCard(interaction, {
+                title: 'لا يمكن حذف هذا الرول',
+                subtitle: discordRole.name,
+                message: 'لا يمكن حذف رول الإدارة أو رتبة المنح أو الرولات المدارة تلقائياً.',
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+            if (!discordRole.editable) {
+              const hierarchy = getBotHierarchyHint(guild, discordRole);
+              await replyWithNoticeCard(interaction, {
+                title: hierarchy.title,
+                subtitle: discordRole.name,
+                message: hierarchy.message,
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+
+            const trackedRecord =
+              findPrivateRoleById(guild.id, discordRole.id) ??
+              (await recoverPrivateRoleForInteraction(guild, discordRole.id));
+            if (!trackedRecord) {
+              if (caller.id === guild.ownerId) {
+                const delRes = await deleteSingleServerRole(
+                  guild,
+                  discordRole.id,
+                  `Role deleted via /حذف-رول by server owner ${interaction.user.username}`,
+                );
+                if (!delRes.ok) {
+                  await replyWithNoticeCard(interaction, {
+                    title: 'تعذر حذف الرول',
+                    subtitle: discordRole.name,
+                    message: delRes.error || 'تعذر حذف الرول المحدد.',
+                    tone: 'error',
+                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                  });
+                  return;
+                }
+                await replyWithNoticeCard(interaction, {
+                  title: 'تم حذف الرول بنجاح',
+                  subtitle: discordRole.name,
+                  message: `تم حذف رول «${discordRole.name}» من السيرفر بنجاح.`,
+                  tone: 'success',
+                  avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+                });
+                return;
+              }
+              await replyWithNoticeCard(interaction, {
+                title: 'يمكن حذف الرولات الخاصة فقط',
+                subtitle: discordRole.name,
+                message: `رول «${discordRole.name}» ليس رولاً خاصاً مسجلاً — يقتصر حذف المانحين على الرولات الخاصة فقط.`,
+                tone: 'error',
+                avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
+
+            await revokePrivateRoleFromGuild(
+              guild,
+              trackedRecord,
+              `Private VIP role deleted via /حذف-رول by ${interaction.user.username}`,
+            );
+            await replyWithNoticeCard(interaction, {
+              title: 'تم حذف الرول الخاص بنجاح',
+              subtitle: trackedRecord.name,
+              message: `تم حذف رول «${trackedRecord.name}» الخاص بـ ${trackedRecord.ownerDisplayName || trackedRecord.ownerUsername} من السيرفر بنجاح.`,
+              tone: 'success',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          const resolvedUser = targetUser!;
+          const targetMember = await guild.members
+            .fetch({ user: resolvedUser.id, force: true })
+            .catch(() => null);
+          const ownedRole = await findOrRecoverPrivateRoleByOwner(guild, resolvedUser.id);
+          if (!ownedRole) {
+            const liveTargetName =
+              targetMember?.displayName || resolvedUser.globalName || resolvedUser.username;
+            await replyWithNoticeCard(interaction, {
+              title: 'لا يوجد رول خاص للحذف',
+              subtitle: liveTargetName,
+              message: `العضو ${liveTargetName} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً.`,
+              tone: 'info',
+              avatarUrl: resolvedUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          const ownedDiscordRole = await guild.roles.fetch(ownedRole.roleId).catch(() => null);
+          if (ownedDiscordRole && !ownedDiscordRole.editable) {
+            const hierarchy = getBotHierarchyHint(guild, ownedDiscordRole);
+            await replyWithNoticeCard(interaction, {
+              title: hierarchy.title,
+              subtitle: ownedRole.name,
+              message: hierarchy.message,
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
+          await revokePrivateRoleFromGuild(
+            guild,
+            ownedRole,
+            `Private VIP role deleted via /حذف-رول by ${interaction.user.username}`,
+          );
+          await replyWithNoticeCard(interaction, {
+            title: 'تم حذف الرول الخاص بنجاح',
+            subtitle: ownedRole.name,
+            message: `تم حذف رول «${ownedRole.name}» من ${targetMember?.displayName || resolvedUser.globalName || resolvedUser.username} بنجاح.`,
+            tone: 'success',
+            avatarUrl: resolvedUser.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+          return;
+        }
+
         if (cmd === 'نقل-ملكية') {
           const caller = await guild.members.fetch(interaction.user.id);
           if (!hasTransferPermission(caller, guildCfg)) {
@@ -3514,8 +3922,8 @@ function attachBotHandlers(client: Client): void {
             return;
           }
 
-          const fromMember = await guild.members.fetch(fromUser.id).catch(() => null);
-          const toMember = await guild.members.fetch(toUser.id).catch(() => null);
+          const fromMember = await guild.members.fetch({ user: fromUser.id, force: true }).catch(() => null);
+          const toMember = await guild.members.fetch({ user: toUser.id, force: true }).catch(() => null);
           if (!fromMember || !toMember) {
             await replyWithNoticeCard(interaction, {
               title: 'تعذر العثور على أحد العضوين',
@@ -3540,15 +3948,31 @@ function attachBotHandlers(client: Client): void {
           }
 
           const targetExisting = await findOrRecoverPrivateRoleByOwner(guild, toMember.id);
-          if (targetExisting && targetExisting.roleId !== sourceRole.roleId) {
-            await replyWithNoticeCard(interaction, {
-              title: 'المالك الجديد يمتلك رولاً بالفعل',
-              subtitle: toMember.displayName,
-              message: `العضو ${toMember.displayName} يمتلك رولاً خاصاً مسجلاً بالفعل:\n«${targetExisting.name}»`,
-              tone: 'warning',
-              avatarUrl: toUser.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
-            return;
+          if (targetExisting) {
+            await syncMemberProfileAcrossGuild(guild, toMember, [
+              targetExisting.ownerDisplayName,
+              targetExisting.ownerUsername,
+            ]).catch(() => null);
+            const refreshedTarget =
+              findPrivateRoleById(guild.id, targetExisting.roleId) ?? targetExisting;
+            const targetDiscordRole = await guild.roles
+              .fetch(refreshedTarget.roleId)
+              .catch(() => null);
+            if (targetDiscordRole) {
+              const liveToName = (
+                toMember.displayName ||
+                toMember.user.globalName ||
+                toUser.username
+              ).trim();
+              await replyWithNoticeCard(interaction, {
+                title: 'لديه رول خاص بالفعل',
+                subtitle: liveToName,
+                message: `لا يمكن نقل الملكية لأن العضو ${liveToName} لديه رول خاص بالفعل:\n«${refreshedTarget.name}»\nاسحب روله أولاً أو اختر عضواً آخر.`,
+                tone: 'warning',
+                avatarUrl: toUser.displayAvatarURL({ extension: 'png', size: 128 }),
+              });
+              return;
+            }
           }
 
           const discordRole = await guild.roles.fetch(sourceRole.roleId).catch(() => null);
@@ -3941,18 +4365,15 @@ function attachBotHandlers(client: Client): void {
         }
 
         if (cmd === 'ربط-رول' || cmd === 'link-private-role') {
-          const caller = await guild.members.fetch(interaction.user.id);
-          if (!hasGrantPermission(caller, guildCfg.granterRoleId)) {
+          if (interaction.user.id !== guild.ownerId) {
             await interaction.deferReply({ ephemeral: true });
-            const hintMsg = guildCfg.granterRoleName
-              ? `عذراً، ربط الرولات الخاصة مخصص لحاملي رتبة المنح (${guildCfg.granterRoleName}) وأونر السيرفر فقط.`
-              : 'عذراً، هذا الأمر مخصص لأونر السيرفر أو لحاملي رتبة المنح بعد تعيينها.';
+            const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
             await replyWithNoticeCard(
               interaction,
               {
-                title: 'غير مصرح لك بالربط',
+                title: 'صلاحية الأونر فقط',
                 subtitle: guild.name,
-                message: hintMsg,
+                message: `عذراً، ربط الرولات الخاصة مخصص لأونر السيرفر فقط (${ownerMember?.displayName || 'المالك'})، والمانح مصرح له بالمنح والإنشاء فقط.`,
                 tone: 'error',
                 avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
               },
@@ -3966,6 +4387,16 @@ function attachBotHandlers(client: Client): void {
             interaction.options.getRole('الرول') ?? interaction.options.getRole('role', true);
           const ownerUser =
             interaction.options.getUser('المالك') ?? interaction.options.getUser('owner', true);
+          if (ownerUser.bot) {
+            await replyWithNoticeCard(interaction, {
+              title: 'إجراء غير متاح للبوتات',
+              subtitle: ownerUser.username,
+              message: 'لا يمكن ربط رول خاص بحساب بوت.',
+              tone: 'error',
+              avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
           const fullRole = await guild.roles.fetch(targetRole.id);
           if (!fullRole) {
             await replyWithNoticeCard(interaction, {
@@ -3989,20 +4420,56 @@ function attachBotHandlers(client: Client): void {
             return;
           }
 
-          const ownerMember = await guild.members.fetch(ownerUser.id);
+          const ownerMember = await guild.members.fetch({ user: ownerUser.id, force: true }).catch(() => null);
+          if (!ownerMember) {
+            await replyWithNoticeCard(interaction, {
+              title: 'تعذر العثور على العضو',
+              subtitle: guild.name,
+              message: 'تأكد من وجود العضو المختار داخل السيرفر.',
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+
           const existingOwned = await findOrRecoverPrivateRoleByOwner(guild, ownerUser.id);
-          if (existingOwned && existingOwned.roleId !== fullRole.id) {
-            const existingDiscordRole = await guild.roles.fetch(existingOwned.roleId).catch(() => null);
+          if (existingOwned) {
+            await syncMemberProfileAcrossGuild(guild, ownerMember, [
+              existingOwned.ownerDisplayName,
+              existingOwned.ownerUsername,
+            ]).catch(() => null);
+            const refreshedOwned =
+              findPrivateRoleById(guild.id, existingOwned.roleId) ?? existingOwned;
+            const existingDiscordRole = await guild.roles
+              .fetch(refreshedOwned.roleId)
+              .catch(() => null);
             if (existingDiscordRole) {
+              const liveOwnerName = (
+                ownerMember.displayName ||
+                ownerMember.user.globalName ||
+                ownerUser.username
+              ).trim();
               await replyWithNoticeCard(interaction, {
-                title: 'عنده رول خاص بالفعل',
-                subtitle: ownerMember.displayName || ownerUser.username,
-                message: `العضو ${ownerMember.displayName} يمتلك رولاً خاصاً بالفعل:\n«${existingOwned.name}»`,
+                title: 'لديه رول خاص بالفعل',
+                subtitle: liveOwnerName,
+                message: `لا يمكن ربط الرول لأن العضو ${liveOwnerName} لديه رول خاص بالفعل:\n«${refreshedOwned.name}»\nاسحب روله أولاً أو اختر عضواً آخر.`,
                 tone: 'warning',
                 avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
               });
               return;
             }
+          }
+
+          const trackedRole = findPrivateRoleById(guild.id, fullRole.id);
+          if (trackedRole && trackedRole.ownerId !== ownerUser.id) {
+            await replyWithNoticeCard(interaction, {
+              title: 'الرول مملوك لعضو آخر',
+              subtitle: fullRole.name,
+              message: `لا يمكن ربط رول «${fullRole.name}» لأنه مسجل بالفعل كرول خاص لـ ${trackedRole.ownerDisplayName || trackedRole.ownerUsername}. استخدم أمر النقل بدلاً من الربط.`,
+              tone: 'warning',
+              avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
           }
           const linkAuditReason = buildVelorAuditReason(
             `Private VIP role linked via /ربط-رول to ${ownerUser.username}`,
