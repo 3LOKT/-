@@ -667,30 +667,30 @@ export function buildVipRoleButtons(roleId: string): ActionRowBuilder<ButtonBuil
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`pr_rename:${roleId}`)
-      .setLabel('تغيير اسم الرول')
+      .setLabel('✏️ تغيير اسم الرول')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`pr_color:${roleId}`)
-      .setLabel('تغيير لون الرول')
+      .setLabel('🎨 تغيير لون الرول')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`pr_icon:${roleId}`)
-      .setLabel('تغيير صورة الرول')
+      .setLabel('🖼️ تغيير صورة الرول')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`pr_give:${roleId}`)
-      .setLabel('إعطاء الرول لعضو')
+      .setLabel('➕ إعطاء الرول لعضو')
       .setStyle(ButtonStyle.Success),
   );
 
   const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`pr_members:${roleId}`)
-      .setLabel('عرض الأعضاء')
+      .setLabel('🧑‍🧑‍🧒‍🧒 عرض الأعضاء')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`pr_remove:${roleId}`)
-      .setLabel('إزالة عضو')
+      .setLabel('➖ إزالة عضو')
       .setStyle(ButtonStyle.Danger),
   );
 
