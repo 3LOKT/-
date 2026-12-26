@@ -54,7 +54,9 @@ import {
 } from './voiceSystem.ts';
 import {
   downloadDiscordAttachmentSafe,
+  downloadSafeExternalImageBuffer,
   isLocalRoleIconUrl,
+  normalizeRoleIconBufferForDiscord,
   readLocalIconBuffer,
 } from './iconStorage.ts';
 import {
@@ -259,28 +261,152 @@ async function fetchDiscordGatewayPreflight(token: string): Promise<GatewayPrefl
   }
 }
 
+export function guildSupportsRoleIcons(guild: Guild): boolean {
+  const features = guild.features as readonly string[];
+  return features.includes('ROLE_ICONS') || guild.premiumTier >= 2;
+}
+
+export interface RoleIconApplyResult {
+  ok: boolean;
+  iconUrl: string | null;
+  reason?: 'no_boost' | 'hierarchy' | 'invalid_image' | 'discord_error';
+  errorMessage?: string;
+}
+
+export async function applyDiscordRoleIconDetailed(
+  discordRole: Role,
+  iconUrlOrBuffer: string | Buffer | null,
+  fallbackCardIconUrl?: string | null,
+): Promise<RoleIconApplyResult> {
+  if (!iconUrlOrBuffer) {
+    if (!discordRole.editable) {
+      const hint = getBotHierarchyHint(discordRole.guild, discordRole);
+      return {
+        ok: false,
+        iconUrl: discordRole.iconURL({ extension: 'png', size: 256 }) ?? null,
+        reason: 'hierarchy',
+        errorMessage: hint.message,
+      };
+    }
+    await discordRole.setIcon(null).catch(() => null);
+    return { ok: true, iconUrl: null };
+  }
+
+  let rawBuffer: Buffer | null = null;
+  let cardFallbackUrl = fallbackCardIconUrl ?? null;
+
+  if (Buffer.isBuffer(iconUrlOrBuffer)) {
+    rawBuffer = iconUrlOrBuffer;
+  } else if (isLocalRoleIconUrl(iconUrlOrBuffer)) {
+    rawBuffer = readLocalIconBuffer(iconUrlOrBuffer);
+    cardFallbackUrl = cardFallbackUrl ?? iconUrlOrBuffer;
+  } else if (isSafeImageUrl(iconUrlOrBuffer)) {
+    const downloaded = await downloadSafeExternalImageBuffer(iconUrlOrBuffer);
+    if (downloaded) {
+      rawBuffer = downloaded.buffer;
+      cardFallbackUrl = cardFallbackUrl ?? downloaded.iconUrl;
+    } else {
+      return {
+        ok: false,
+        iconUrl: fallbackCardIconUrl ?? null,
+        reason: 'invalid_image',
+        errorMessage:
+          'تعذر تحميل الصورة أو التحقق من صيغتها. تأكد أنها صورة PNG أو JPG أو WEBP صالحة وبحجم أقل من 3 ميجابايت.',
+      };
+    }
+  }
+
+  if (!rawBuffer) {
+    return {
+      ok: false,
+      iconUrl: cardFallbackUrl,
+      reason: 'invalid_image',
+      errorMessage: 'لم يتم العثور على ملف صورة صالح للرول.',
+    };
+  }
+
+  if (!discordRole.editable) {
+    const hint = getBotHierarchyHint(discordRole.guild, discordRole);
+    return {
+      ok: false,
+      iconUrl: cardFallbackUrl,
+      reason: 'hierarchy',
+      errorMessage: hint.message,
+    };
+  }
+
+  if (!guildSupportsRoleIcons(discordRole.guild)) {
+    return {
+      ok: false,
+      iconUrl: cardFallbackUrl,
+      reason: 'no_boost',
+      errorMessage:
+        'السيرفر لا يدعم أيقونات الرولات لأن ديسكورد يشترط بوست لفل 2 (Boost Level 2) على الأقل لوضع أيقونة على الرول نفسه.',
+    };
+  }
+
+  let normalizedBuf: Buffer;
+  try {
+    normalizedBuf = await normalizeRoleIconBufferForDiscord(rawBuffer);
+  } catch (normErr) {
+    console.warn('Role icon image normalization failed:', normErr);
+    return {
+      ok: false,
+      iconUrl: cardFallbackUrl,
+      reason: 'invalid_image',
+      errorMessage:
+        'تعذر تجهيز الصورة كأيقونة لرول ديسكورد. جرب صورة بصيغة PNG أو JPG واضحة.',
+    };
+  }
+
+  try {
+    const updatedRole = await discordRole.setIcon(normalizedBuf);
+    await ensurePrivateRoleColorPriority(discordRole.guild, updatedRole);
+    const cdnUrl =
+      updatedRole.iconURL({ extension: 'png', size: 256 }) ??
+      discordRole.iconURL({ extension: 'png', size: 256 }) ??
+      cardFallbackUrl;
+    return {
+      ok: true,
+      iconUrl: cdnUrl,
+    };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? (err as { code?: number }).code
+        : undefined;
+    console.error(`Failed to set Discord role icon (${discordRole.id}):`, err);
+
+    if (
+      code === 50013 ||
+      /missing permissions/i.test(rawMsg) ||
+      /boost|premium|role_icons|tier/i.test(rawMsg)
+    ) {
+      return {
+        ok: false,
+        iconUrl: cardFallbackUrl,
+        reason: 'no_boost',
+        errorMessage:
+          'رفض ديسكورد وضع الأيقونة على الرول؛ تأكد أن السيرفر وصل لبوست لفل 2 (Boost Level 2) وأن رتبة البوت أعلى من الرول ولديه صلاحية Manage Roles.',
+      };
+    }
+
+    return {
+      ok: false,
+      iconUrl: cardFallbackUrl,
+      reason: 'discord_error',
+      errorMessage: `رفض ديسكورد تطبيق الأيقونة على الرول (${rawMsg}).`,
+    };
+  }
+}
+
 export async function applyDiscordRoleIcon(
   discordRole: Role,
   iconUrlOrLocal: string | null,
 ): Promise<string | null> {
-  if (!iconUrlOrLocal) {
-    await discordRole.setIcon(null).catch(() => null);
-    return null;
-  }
-  if (isLocalRoleIconUrl(iconUrlOrLocal)) {
-    const buf = readLocalIconBuffer(iconUrlOrLocal);
-    if (buf) {
-      await discordRole.setIcon(buf).catch(() => null);
-      const cdnUrl = discordRole.iconURL({ extension: 'png', size: 256 });
-      if (cdnUrl) return cdnUrl;
-    }
-    return iconUrlOrLocal;
-  }
-  if (isSafeImageUrl(iconUrlOrLocal)) {
-    await discordRole.setIcon(iconUrlOrLocal).catch(() => null);
-    return discordRole.iconURL({ extension: 'png', size: 256 }) || iconUrlOrLocal;
-  }
-  return null;
+  const res = await applyDiscordRoleIconDetailed(discordRole, iconUrlOrLocal, iconUrlOrLocal);
+  return res.iconUrl;
 }
 
 export function guildSupportsDualColors(guild: Guild): boolean {
@@ -296,42 +422,22 @@ export async function ensurePrivateRoleColorPriority(
   role: Role,
 ): Promise<void> {
   try {
+    await guild.roles.fetch().catch(() => null);
     const botMember = (await guild.members.fetchMe().catch(() => null)) ?? guild.members.me;
     if (!botMember) return;
+    const freshRole = guild.roles.cache.get(role.id) ?? role;
     const botHighestPos = botMember.roles.highest.position;
-    if (botHighestPos <= 1 || !role.editable) return;
+    if (botHighestPos <= 1 || !freshRole.editable) return;
 
-    const cfg = getOrCreateGuildConfig(guild.id);
-    let minStaffPos = Infinity;
-    let highestColoredNonAdminPos = 0;
-
-    for (const r of guild.roles.cache.values()) {
-      if (r.id === guild.id || r.id === role.id || r.managed) continue;
-      if (r.position >= botHighestPos) continue;
-      const isRoleAdmin =
-        (cfg.granterRoleId && r.id === cfg.granterRoleId) ||
-        r.permissions.has(PermissionFlagsBits.Administrator) ||
-        r.permissions.has(PermissionFlagsBits.ManageRoles);
-      if (isRoleAdmin) {
-        if (r.position > 0 && r.position < minStaffPos) {
-          minStaffPos = r.position;
-        }
-        continue;
-      }
-      const roleColorInt = r.colors?.primaryColor ?? r.color;
-      if (roleColorInt && roleColorInt !== 0 && r.position > highestColoredNonAdminPos) {
-        highestColoredNonAdminPos = r.position;
-      }
-    }
-
-    const staffCeiling =
-      minStaffPos !== Infinity ? Math.max(1, minStaffPos - 1) : Math.max(1, botHighestPos - 1);
-    const targetPos = Math.min(
-      Math.max(1, botHighestPos - 1),
-      Math.max(staffCeiling, highestColoredNonAdminPos),
-    );
-    if (role.position < targetPos) {
-      await role.setPosition(targetPos).catch(() => null);
+    const targetPos = Math.max(1, botHighestPos - 1);
+    if (freshRole.position < targetPos) {
+      await freshRole
+        .setPosition(targetPos, {
+          reason: 'VELOR ROLE — Auto-raise private role directly below bot for color and icon priority',
+        })
+        .catch((err) => {
+          console.warn(`Failed to auto-raise private role ${freshRole.id} to ${targetPos}:`, err);
+        });
     }
   } catch {
     // Ignore non-critical role hierarchy adjustments
@@ -476,6 +582,10 @@ export async function applyDiscordRoleColor(
   const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
 
   if (secondaryHex) {
+    if (!guildSupportsDualColors(guild)) {
+      return { usedDualColor: false };
+    }
+    const prevPrimaryInt = role.colors?.primaryColor ?? role.color ?? 0;
     const rawSecondaryInt = hexToInt(secondaryHex);
     const safeSecondaryInt = rawSecondaryInt === 0 ? 0x010101 : rawSecondaryInt;
     try {
@@ -486,6 +596,10 @@ export async function applyDiscordRoleColor(
       if ((updatedRole.colors?.secondaryColor ?? 0) !== 0) {
         await ensurePrivateRoleColorPriority(guild, updatedRole);
         return { usedDualColor: true };
+      }
+      // If Discord silently ignored secondaryColor while mutating primaryColor, restore prior color
+      if ((updatedRole.colors?.primaryColor ?? updatedRole.color ?? 0) !== prevPrimaryInt) {
+        await updatedRole.setColor(prevPrimaryInt).catch(() => null);
       }
     } catch (err) {
       const code =
@@ -520,6 +634,8 @@ export async function applyDiscordRoleColor(
         }
       }
     }
+    // Never fall back to changing the role color when dual color was requested but unsupported
+    return { usedDualColor: false };
   }
 
   let updatedSingleRole: Role = role;
@@ -2120,12 +2236,31 @@ function attachBotHandlers(client: Client): void {
             });
             return;
           }
+          let finalCardIconUrl = saved.iconUrl;
+          let iconWarningMsg: string | null = null;
           if (discordRole) {
-            await discordRole.setIcon(saved.buffer).catch(() => null);
+            const iconRes = await applyDiscordRoleIconDetailed(
+              discordRole,
+              saved.buffer,
+              saved.iconUrl,
+            );
+            finalCardIconUrl = iconRes.iconUrl ?? saved.iconUrl;
+            if (!iconRes.ok) {
+              iconWarningMsg = iconRes.errorMessage ?? 'تعذر تطبيق الأيقونة على الرول في ديسكورد.';
+            }
           }
-          const updated = upsertPrivateRole({ ...record, iconUrl: saved.iconUrl });
+          const updated = upsertPrivateRole({ ...record, iconUrl: finalCardIconUrl });
           await refreshTrackedRoleMessage(message.guild, updated);
           await sendRoleCardReply(message, message.guild, updated);
+          if (iconWarningMsg) {
+            await replyWithNoticeCard(message, {
+              title: 'لم تُضف الأيقونة على الرول نفسه',
+              subtitle: updated.name,
+              message: `${iconWarningMsg}\nتم حفظ الصورة داخل بطاقة البوت فقط.`,
+              tone: 'warning',
+              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+            }).catch(() => null);
+          }
           return;
         }
       }
@@ -2209,6 +2344,10 @@ function attachBotHandlers(client: Client): void {
         ]).catch(() => null);
       }
       const latestOwnedRole = findPrivateRoleById(message.guild.id, ownedRole.roleId) ?? ownedRole;
+      const ownedDiscordRole = await message.guild.roles.fetch(latestOwnedRole.roleId).catch(() => null);
+      if (ownedDiscordRole) {
+        await ensurePrivateRoleColorPriority(message.guild, ownedDiscordRole);
+      }
 
       await sendRoleCardReply(message, message.guild, latestOwnedRole);
       return;
@@ -3208,6 +3347,28 @@ function attachBotHandlers(client: Client): void {
       await ensurePrivateRoleColorPriority(message.guild, createdRole);
       await targetMember.roles.add(createdRole, roleAuditReason);
 
+      let finalIconUrl: string | null = null;
+      let iconWarningMsg: string | null = null;
+      const attachedImg = message.attachments.find(
+        (att) =>
+          (att.contentType && att.contentType.startsWith('image/')) ||
+          /\.(png|jpe?g|webp|gif)$/i.test(att.name || ''),
+      );
+      if (attachedImg) {
+        const saved = await downloadDiscordAttachmentSafe(attachedImg.url);
+        if (saved) {
+          const iconRes = await applyDiscordRoleIconDetailed(
+            createdRole,
+            saved.buffer,
+            saved.iconUrl,
+          );
+          finalIconUrl = iconRes.iconUrl ?? saved.iconUrl;
+          if (!iconRes.ok) {
+            iconWarningMsg = iconRes.errorMessage ?? null;
+          }
+        }
+      }
+
       const record = upsertPrivateRole({
         roleId: createdRole.id,
         guildId: message.guild.id,
@@ -3215,7 +3376,7 @@ function attachBotHandlers(client: Client): void {
         primaryColor: '#4F8BFF',
         secondaryColor: null,
         colorLabel: 'أزرق لامع',
-        iconUrl: null,
+        iconUrl: finalIconUrl,
         ownerId: targetMember.id,
         ownerUsername: targetMember.user.username,
         ownerDisplayName: targetMember.displayName,
@@ -3236,6 +3397,15 @@ function attachBotHandlers(client: Client): void {
       });
 
       await sendRoleCardReply(message, message.guild, record);
+      if (iconWarningMsg) {
+        await replyWithNoticeCard(message, {
+          title: 'تنبيه أيقونة الرول',
+          subtitle: record.name,
+          message: `${iconWarningMsg}\nتم إنشاء الرول وحفظ الصورة في البطاقة فقط.`,
+          tone: 'warning',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        }).catch(() => null);
+      }
     } catch (err) {
       console.error('Failed to grant role via !رول:', err);
       const info = await explainDiscordError(message.guild, err, {
@@ -4285,6 +4455,16 @@ function attachBotHandlers(client: Client): void {
           }
           const primaryHex = parsedColor.primaryHex;
           const secondaryHex = parsedColor.secondaryHex;
+          if (secondaryHex && !guildSupportsDualColors(guild)) {
+            await replyWithNoticeCard(interaction, {
+              title: 'السيرفر لا يدعم اللونين',
+              subtitle: `اللون المطلوب: ${parsedColor.labelAr}`,
+              message: DUAL_COLOR_UNSUPPORTED_ERROR,
+              tone: 'warning',
+              avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
           const rawPrimaryInt = hexToInt(primaryHex);
           const safePrimaryInt = rawPrimaryInt === 0 ? 0x010101 : rawPrimaryInt;
 
@@ -4321,14 +4501,29 @@ function attachBotHandlers(client: Client): void {
           }
 
           let finalIconUrl: string | null = null;
+          let iconWarningMsg: string | null = null;
           if (imageAttachment) {
             const saved = await downloadDiscordAttachmentSafe(imageAttachment.url);
             if (saved) {
-              finalIconUrl = saved.iconUrl;
-              await createdRole.setIcon(saved.buffer).catch(() => null);
+              const iconRes = await applyDiscordRoleIconDetailed(
+                createdRole,
+                saved.buffer,
+                saved.iconUrl,
+              );
+              finalIconUrl = iconRes.iconUrl ?? saved.iconUrl;
+              if (!iconRes.ok) {
+                iconWarningMsg = iconRes.errorMessage ?? null;
+              }
+            } else {
+              iconWarningMsg =
+                'تعذر قراءة الصورة المرفقة؛ تأكد أنها PNG أو JPG أو WEBP وبحجم أقل من 3 ميجابايت.';
             }
           } else if (iconInput && isSafeImageUrl(iconInput)) {
-            finalIconUrl = await applyDiscordRoleIcon(createdRole, iconInput);
+            const iconRes = await applyDiscordRoleIconDetailed(createdRole, iconInput, iconInput);
+            finalIconUrl = iconRes.iconUrl;
+            if (!iconRes.ok) {
+              iconWarningMsg = iconRes.errorMessage ?? null;
+            }
           }
 
           await ownerMember.roles.add(createdRole, roleAuditReason);
@@ -4361,6 +4556,21 @@ function attachBotHandlers(client: Client): void {
           });
 
           await sendRoleCardReply(interaction, guild, record);
+          if (iconWarningMsg) {
+            const warnPng = await renderNoticeCardPng({
+              title: 'تنبيه أيقونة الرول',
+              subtitle: record.name,
+              message: `${iconWarningMsg}\nتم إنشاء الرول بنجاح${finalIconUrl ? ' مع حفظ الصورة داخل البطاقة' : ''}.`,
+              tone: 'warning',
+              avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            await interaction
+              .followUp({
+                files: [new AttachmentBuilder(warnPng, { name: 'velor-icon-warning.png' })],
+                ephemeral: true,
+              })
+              .catch(() => null);
+          }
           return;
         }
 
@@ -4566,6 +4776,10 @@ function attachBotHandlers(client: Client): void {
             ]).catch(() => null);
           }
           const latestOwnedRole = findPrivateRoleById(guild.id, ownedRole.roleId) ?? ownedRole;
+          const ownedDiscordRole = await guild.roles.fetch(latestOwnedRole.roleId).catch(() => null);
+          if (ownedDiscordRole) {
+            await ensurePrivateRoleColorPriority(guild, ownedDiscordRole);
+          }
           await sendRoleCardReply(interaction, guild, latestOwnedRole);
           return;
         }
@@ -5197,16 +5411,39 @@ function attachBotHandlers(client: Client): void {
             return;
           }
           await interaction.deferReply({ ephemeral: true });
-          await applyDiscordRoleIcon(discordRole, iconUrl);
-          const updated = upsertPrivateRole({ ...record, iconUrl });
-          await refreshTrackedRoleMessage(guild, updated);
-          await replyWithNoticeCard(interaction, {
-            title: 'تم تحديث صورة الرول',
-            subtitle: updated.name,
-            message: 'تم تطبيق الصورة الجديدة وتحديث بطاقتك بنجاح.',
-            tone: 'success',
-            avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          const iconRes = await applyDiscordRoleIconDetailed(discordRole, iconUrl, iconUrl);
+          if (!iconRes.ok && iconRes.reason === 'invalid_image') {
+            await replyWithNoticeCard(interaction, {
+              title: 'تعذر استخدام الصورة',
+              subtitle: record.name,
+              message: iconRes.errorMessage || 'الرابط لا يشير إلى صورة صالحة.',
+              tone: 'error',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+            return;
+          }
+          const updated = upsertPrivateRole({
+            ...record,
+            iconUrl: iconRes.iconUrl ?? iconUrl,
           });
+          await refreshTrackedRoleMessage(guild, updated);
+          if (!iconRes.ok) {
+            await replyWithNoticeCard(interaction, {
+              title: 'لم تُضف الأيقونة على الرول نفسه',
+              subtitle: updated.name,
+              message: `${iconRes.errorMessage || 'تعذر تطبيق الأيقونة على الرول في ديسكورد.'}\nتم حفظ الصورة داخل بطاقة البوت فقط.`,
+              tone: 'warning',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+          } else {
+            await replyWithNoticeCard(interaction, {
+              title: 'تم تحديث صورة الرول',
+              subtitle: updated.name,
+              message: 'تم تطبيق الصورة كأيقونة للرول في ديسكورد وتحديث بطاقتك بنجاح.',
+              tone: 'success',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
+          }
           return;
         }
       }
@@ -5381,6 +5618,7 @@ function attachBotHandlers(client: Client): void {
             record.expiresAt,
           ),
         );
+        await ensurePrivateRoleColorPriority(guild, discordRole);
         const roleIconFromDiscord = discordRole.iconURL({ extension: 'png', size: 256 });
         const synced =
           (await syncPrivateRoleFromDiscord(guild, roleId, {

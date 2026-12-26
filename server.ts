@@ -22,7 +22,7 @@ import {
 } from './server/cardRenderer.ts';
 import {
   applyDiscordRoleColor,
-  applyDiscordRoleIcon,
+  applyDiscordRoleIconDetailed,
   buildVelorAuditReason,
   buildVelorMemberGrantAuditReason,
   deleteAllServerRoles,
@@ -522,6 +522,10 @@ app.post('/api/guilds/:guildId/sync', async (req, res) => {
       supportsDualColor: guildSupportsDualColors(liveGuild),
     });
     for (const roleId of Object.keys(cfg.privateRoles)) {
+      const liveRole = liveGuild.roles.cache.get(roleId) ?? (await liveGuild.roles.fetch(roleId).catch(() => null));
+      if (liveRole) {
+        await ensurePrivateRoleColorPriority(liveGuild, liveRole);
+      }
       await syncPrivateRoleFromDiscord(liveGuild, roleId);
     }
     res.json({ ok: true });
@@ -648,9 +652,14 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
       parsedDuration.expiresAt,
     );
 
+    let resolvedCardIconUrl: string | null = null;
     if (!discordRole) {
       if (!parsedColor.valid) {
         res.status(400).json({ error: parsedColor.error || 'لون غير صالح.' });
+        return;
+      }
+      if (parsedColor.secondaryHex && !guildSupportsDualColors(liveGuild)) {
+        res.status(400).json({ error: DUAL_COLOR_UNSUPPORTED_ERROR });
         return;
       }
       const trimmedName = name?.trim() || '';
@@ -689,10 +698,14 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
         }
       }
       if (iconUrl && isSafeImageUrl(iconUrl)) {
-        await applyDiscordRoleIcon(discordRole, iconUrl);
+        const iconRes = await applyDiscordRoleIconDetailed(discordRole, iconUrl, iconUrl);
+        resolvedCardIconUrl = iconRes.iconUrl ?? iconUrl;
       }
-    } else if (ownerMember.roles.cache.has(discordRole.id)) {
-      await discordRole.edit({ name: discordRole.name, reason: roleAuditReason }).catch(() => null);
+    } else {
+      if (ownerMember.roles.cache.has(discordRole.id)) {
+        await discordRole.edit({ name: discordRole.name, reason: roleAuditReason }).catch(() => null);
+      }
+      await ensurePrivateRoleColorPriority(liveGuild, discordRole);
     }
 
     if (!ownerMember.roles.cache.has(discordRole.id)) {
@@ -724,8 +737,9 @@ app.post('/api/guilds/:guildId/private-roles', async (req, res) => {
       secondaryColor: parsedColor.valid ? parsedColor.secondaryHex : null,
       colorLabel: parsedColor.valid && !existingRoleId ? parsedColor.labelAr : colorHex,
       iconUrl:
-        (iconUrl && isSafeImageUrl(iconUrl) ? iconUrl : null) ||
-        discordRole.iconURL({ extension: 'png', size: 256 }),
+        discordRole.iconURL({ extension: 'png', size: 256 }) ||
+        resolvedCardIconUrl ||
+        (iconUrl && isSafeImageUrl(iconUrl) ? iconUrl : null),
       ownerId: ownerMember.id,
       ownerUsername: ownerMember.user.username,
       ownerDisplayName: ownerMember.displayName,
@@ -843,8 +857,12 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
         res.status(400).json({ error: 'صورة الرول يجب أن تكون ملفاً مرفوعاً أو رابط HTTPS صالحاً.' });
         return;
       }
-      await applyDiscordRoleIcon(discordRole, iconUrl || null);
-      updated.iconUrl = iconUrl || null;
+      const iconRes = await applyDiscordRoleIconDetailed(discordRole, iconUrl || null, iconUrl || null);
+      if (!iconRes.ok && iconRes.reason === 'invalid_image') {
+        res.status(400).json({ error: iconRes.errorMessage || 'صورة الرول غير صالحة.' });
+        return;
+      }
+      updated.iconUrl = iconRes.iconUrl ?? (iconUrl || null);
     }
 
     if (ownerId && ownerId !== existing.ownerId) {
@@ -907,6 +925,7 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
           updated.expiresAt,
         ),
       );
+      await ensurePrivateRoleColorPriority(liveGuild, discordRole);
     }
 
     if (removeMemberId) {

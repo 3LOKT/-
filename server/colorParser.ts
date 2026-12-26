@@ -8,79 +8,131 @@ export interface ParsedRoleColor {
 }
 
 export const DUAL_COLOR_UNSUPPORTED_ERROR =
-  'ما يمديك تحط لونين لأن السيرفر ما يدعم ميزة اللونين المشتركة أو ما عنده بوستات كافية حالياً. اكتب لوناً واحداً فقط (مثل: أبيض مزرق، أحمر مسود لامع، أو كود هيكس).';
+  'السيرفر ما يدعم ميزة اللونين المشتركة أو ما عنده بوستات كافية حالياً، لذلك لم يتم تغيير لون الرول الحالي. اكتب لوناً واحداً فقط (مثل: أحمر لامع، أبيض مزرق، أحمر غامق، أو كود هيكس).';
 
 const BASE_COLORS: Array<{ keywords: string[]; hex: string; label: string }> = [
   { keywords: ['احمر ملكي', 'ياقوتي'], hex: '#E11D48', label: 'أحمر ملكي' },
   { keywords: ['عنابي', 'دموي', 'خمرى', 'خمري', 'عودي', 'دم الغزال'], hex: '#881337', label: 'عنابي' },
-  { keywords: ['احمر فاتح'], hex: '#F87171', label: 'أحمر فاتح' },
-  { keywords: ['احمر', 'قرمزي', 'red'], hex: '#EF4444', label: 'أحمر' },
+  { keywords: ['احمر', 'حمراء', 'قرمزي', 'red'], hex: '#EF4444', label: 'أحمر' },
 
-  { keywords: ['ازرق سماوي', 'سماوي', 'لبني', 'sky', 'cyan'], hex: '#38BDF8', label: 'أزرق سماوي' },
-  { keywords: ['ازرق فاتح'], hex: '#60A5FA', label: 'أزرق فاتح' },
+  { keywords: ['ازرق سماوي', 'سماوي', 'سماويه', 'لبني', 'sky', 'cyan'], hex: '#38BDF8', label: 'أزرق سماوي' },
   { keywords: ['ازرق ملكي', 'royal blue'], hex: '#2563EB', label: 'أزرق ملكي' },
-  { keywords: ['كحلي', 'navy'], hex: '#1E3A8A', label: 'كحلي' },
-  { keywords: ['نيلي', 'indigo'], hex: '#4F46E5', label: 'نيلي' },
-  { keywords: ['ازرق', 'blue'], hex: '#3B82F6', label: 'أزرق' },
+  { keywords: ['كحلي', 'كحليه', 'navy'], hex: '#1E3A8A', label: 'كحلي' },
+  { keywords: ['نيلي', 'نيليه', 'indigo'], hex: '#4F46E5', label: 'نيلي' },
+  { keywords: ['ازرق', 'زرقاء', 'blue'], hex: '#3B82F6', label: 'أزرق' },
 
   { keywords: ['تيفاني', 'tiffany'], hex: '#0ABAB5', label: 'تيفاني' },
   { keywords: ['خردلي'], hex: '#CA8A04', label: 'خردلي' },
   { keywords: ['نحاسي', 'برونزي', 'bronze'], hex: '#B45309', label: 'نحاسي' },
-  { keywords: ['ذهبي', 'ذهب', 'عسلي', 'gold'], hex: '#EAB308', label: 'ذهبي' },
+  { keywords: ['ذهبي', 'ذهبيه', 'ذهب', 'عسلي', 'gold'], hex: '#EAB308', label: 'ذهبي' },
   { keywords: ['كروم', 'بلاتيني', 'chrome'], hex: '#E2E8F0', label: 'فضي كروم' },
-  { keywords: ['فضي', 'silver'], hex: '#CBD5E1', label: 'فضي' },
+  { keywords: ['فضي', 'فضيه', 'silver'], hex: '#CBD5E1', label: 'فضي' },
 
   { keywords: ['ليلكي', 'لافندر', 'lavender'], hex: '#A78BFA', label: 'ليلكي' },
-  { keywords: ['بنفسجي غامق'], hex: '#5B21B6', label: 'بنفسجي غامق' },
-  { keywords: ['بنفسجي', 'ارجواني', 'purple', 'violet'], hex: '#8B5CF6', label: 'بنفسجي' },
+  { keywords: ['بنفسجي', 'بنفسجيه', 'ارجواني', 'purple', 'violet'], hex: '#8B5CF6', label: 'بنفسجي' },
 
   { keywords: ['زمردي', 'emerald'], hex: '#10B981', label: 'زمردي' },
   { keywords: ['فستقي', 'تفاحي', 'lime'], hex: '#84CC16', label: 'فستقي' },
   { keywords: ['زيتي', 'olive'], hex: '#4D7C0F', label: 'زيتي' },
-  { keywords: ['اخضر', 'green'], hex: '#22C55E', label: 'أخضر' },
+  { keywords: ['اخضر', 'خضراء', 'green'], hex: '#22C55E', label: 'أخضر' },
 
   { keywords: ['تركواز', 'فيروزي', 'teal', 'turquoise'], hex: '#14B8A6', label: 'تركواز' },
-  { keywords: ['فوشي', 'magenta'], hex: '#D946EF', label: 'فوشي' },
-  { keywords: ['وردي فاتح'], hex: '#F9A8D4', label: 'وردي فاتح' },
-  { keywords: ['وردي', 'زهري', 'بمبي', 'pink', 'rose'], hex: '#F472B6', label: 'وردي' },
+  { keywords: ['فوشي', 'فوشيا', 'magenta'], hex: '#D946EF', label: 'فوشي' },
+  { keywords: ['وردي', 'ورديه', 'زهري', 'زهريه', 'بمبي', 'pink', 'rose'], hex: '#F472B6', label: 'وردي' },
   { keywords: ['ناري', 'مرجاني', 'بطيخي', 'coral'], hex: '#FB7185', label: 'مرجاني' },
-  { keywords: ['برتقالي', 'مشمشي', 'خوخي', 'orange'], hex: '#F97316', label: 'برتقالي' },
-  { keywords: ['اصفر', 'ليموني', 'yellow'], hex: '#FACC15', label: 'أصفر' },
-  { keywords: ['بني', 'شوكولاته', 'قهوي', 'كستنائي', 'brown'], hex: '#92400E', label: 'بني' },
+  { keywords: ['برتقالي', 'برتقالية', 'مشمشي', 'خوخي', 'orange'], hex: '#F97316', label: 'برتقالي' },
+  { keywords: ['اصفر', 'صفراء', 'ليموني', 'yellow'], hex: '#FACC15', label: 'أصفر' },
+  { keywords: ['بني', 'بنيه', 'شوكولاته', 'قهوي', 'كستنائي', 'brown'], hex: '#92400E', label: 'بني' },
   { keywords: ['بيج', 'رملي', 'عاجي', 'كشميري', 'cream', 'beige'], hex: '#E7D7C1', label: 'بيج' },
-  { keywords: ['ابيض', 'ثلجي', 'white'], hex: '#F8FAFC', label: 'أبيض' },
-  { keywords: ['اسود', 'فحمي', 'black'], hex: '#14171F', label: 'أسود' },
-  { keywords: ['رمادي', 'رصاصي', 'gray', 'grey'], hex: '#64748B', label: 'رمادي' },
+  { keywords: ['ابيض', 'بيضاء', 'ثلجي', 'white'], hex: '#F8FAFC', label: 'أبيض' },
+  { keywords: ['اسود', 'سوداء', 'فحمي', 'black'], hex: '#14171F', label: 'أسود' },
+  { keywords: ['رمادي', 'رماديه', 'رصاصي', 'gray', 'grey'], hex: '#64748B', label: 'رمادي' },
 ];
 
 // Compositional tint adjectives ("مزرق", "مسود", "محمر", ...) that shift a single color toward another hue
 const TINT_ADJECTIVES: Array<{ words: string[]; targetHex: string; weight: number }> = [
   { words: ['مزرق', 'زرقاوي', 'ازرق', 'زرقاء'], targetHex: '#2563EB', weight: 0.34 },
-  { words: ['مسماوي', 'سماوي'], targetHex: '#38BDF8', weight: 0.32 },
+  { words: ['مسماوي', 'سماوي', 'سماويه'], targetHex: '#38BDF8', weight: 0.32 },
   { words: ['محمر', 'حمراوي', 'احمر', 'حمراء'], targetHex: '#E11D48', weight: 0.35 },
   { words: ['مخضر', 'خضراوي', 'اخضر', 'خضراء'], targetHex: '#10B981', weight: 0.34 },
   { words: ['مصفر', 'صفراوي', 'اصفر', 'صفراء'], targetHex: '#FACC15', weight: 0.32 },
-  { words: ['مبنفسج', 'ارجواني', 'بنفسجي'], targetHex: '#8B5CF6', weight: 0.32 },
-  { words: ['مورود', 'مزهر', 'وردي', 'زهري'], targetHex: '#EC4899', weight: 0.30 },
-  { words: ['مبرتق', 'برتقالي'], targetHex: '#F97316', weight: 0.32 },
+  { words: ['مبنفسج', 'ارجواني', 'بنفسجي', 'بنفسجيه'], targetHex: '#8B5CF6', weight: 0.32 },
+  { words: ['مورود', 'مزهر', 'وردي', 'ورديه', 'زهري', 'زهريه'], targetHex: '#EC4899', weight: 0.30 },
+  { words: ['مبرتق', 'برتقالي', 'برتقاليه'], targetHex: '#F97316', weight: 0.32 },
   { words: ['متركز', 'تركوازي', 'فيروزي', 'تركواز'], targetHex: '#14B8A6', weight: 0.32 },
-  { words: ['مذهب', 'ذهبي'], targetHex: '#EAB308', weight: 0.30 },
-  { words: ['مفضض', 'فضي'], targetHex: '#CBD5E1', weight: 0.30 },
-  { words: ['مرمد', 'رمادي', 'رصاصي'], targetHex: '#64748B', weight: 0.36 },
-  { words: ['مبني', 'بني'], targetHex: '#78350F', weight: 0.36 },
-  { words: ['مبيض', 'ابيض', 'ثلجي'], targetHex: '#F8FAFC', weight: 0.35 },
-  { words: ['مسود', 'مظلم', 'معتم', 'قاتم', 'فاحم', 'اسود'], targetHex: '#09060A', weight: 0.54 },
+  { words: ['مذهب', 'ذهبي', 'ذهبيه'], targetHex: '#EAB308', weight: 0.30 },
+  { words: ['مفضض', 'فضي', 'فضيه'], targetHex: '#CBD5E1', weight: 0.30 },
+  { words: ['مرمد', 'رمادي', 'رماديه', 'رصاصي'], targetHex: '#64748B', weight: 0.36 },
+  { words: ['مبني', 'بني', 'بنيه'], targetHex: '#78350F', weight: 0.36 },
+  { words: ['مبيض', 'ابيض', 'بيضاء', 'ثلجي'], targetHex: '#F8FAFC', weight: 0.35 },
+  {
+    words: [
+      'مسود',
+      'مسوده',
+      'غامق',
+      'غامقه',
+      'داكن',
+      'داكنه',
+      'ثقيل',
+      'ثقيله',
+      'مغمق',
+      'مغمقه',
+      'مظلم',
+      'مظلمه',
+      'معتم',
+      'معتمه',
+      'قاتم',
+      'قاتمه',
+      'فاحم',
+      'فاحمه',
+      'اسود',
+      'سوداء',
+    ],
+    targetHex: '#08080A',
+    weight: 0.54,
+  },
 ];
 
-const BRIGHTNESS_MODIFIERS: Array<{
-  words: string[];
-  satDelta?: number;
-  lightDelta?: number;
-}> = [
-  { words: ['لامع', 'مشع', 'فاقع', 'مضيء', 'براق', 'براقه', 'نيون', 'ساطع', 'ملكي'], satDelta: 28, lightDelta: 12 },
-  { words: ['فاتح', 'ناعم', 'خفيف', 'باستيل'], lightDelta: 18, satDelta: -4 },
-  { words: ['غامق', 'داكن', 'ثقيل', 'مغمق'], lightDelta: -16, satDelta: 8 },
-  { words: ['باهت', 'مطفي', 'هادئ'], satDelta: -26, lightDelta: 4 },
+const SHINY_MODIFIER_WORDS = [
+  'لامع',
+  'لامعه',
+  'مشع',
+  'مشعه',
+  'فاقع',
+  'فاقعه',
+  'مضيء',
+  'مضيئه',
+  'براق',
+  'براقه',
+  'نيون',
+  'ساطع',
+  'ساطعه',
+  'ملكي',
+  'ملكيه',
+];
+const LIGHT_MODIFIER_WORDS = ['فاتح', 'فاتحه', 'ناعم', 'ناعمه', 'خفيف', 'خفيفه', 'باستيل'];
+const MUTED_MODIFIER_WORDS = ['باهت', 'باهته', 'مطفي', 'مطفيه', 'هادئ', 'هادئه'];
+const DARK_TINT_WORDS = [
+  'مسود',
+  'مسوده',
+  'غامق',
+  'غامقه',
+  'داكن',
+  'داكنه',
+  'ثقيل',
+  'ثقيله',
+  'مغمق',
+  'مغمقه',
+  'مظلم',
+  'مظلمه',
+  'معتم',
+  'معتمه',
+  'قاتم',
+  'قاتمه',
+  'فاحم',
+  'فاحمه',
+  'اسود',
+  'سوداء',
 ];
 
 function normalizeArabic(text: string): string {
@@ -179,7 +231,7 @@ function adjustHsl(hex: string, satDelta = 0, lightDelta = 0): string {
   const [r, g, b] = hexToRgb(hex);
   const [h, s, l] = rgbToHsl(r, g, b);
   const ns = clamp(s + satDelta, 0, 100);
-  const nl = clamp(l + lightDelta, 4, 97);
+  const nl = clamp(l + lightDelta, 4, 99);
   const [nr, ng, nb] = hslToRgb(h, ns, nl);
   return rgbToHex(nr, ng, nb);
 }
@@ -257,7 +309,7 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
   let hex = bestBase.hex;
   const usedTokens = new Set<number>();
 
-  // 3. Apply tint adjectives ("مزرق", "مسود", "محمر", ...) and secondary color tint words
+  // 3. Apply tint adjectives ("مزرق", "مسود", "غامق", "محمر", ...) identically
   for (let i = 0; i < remainderTokens.length; i++) {
     const tok = remainderTokens[i];
     const tint = TINT_ADJECTIVES.find((t) =>
@@ -267,49 +319,92 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
       }),
     );
     if (tint) {
-      // Check if brightness modifier immediately specifies vividness too
-      const isDarkening = tint.words.includes('مسود') || tint.words.includes('اسود') || tint.words.includes('قاتم');
-      if (isDarkening) {
-        // Darken cleanly without turning pure red/blue muddy grey
-        hex = mixHex(hex, tint.targetHex, tint.weight);
-      } else {
-        hex = mixHex(hex, tint.targetHex, tint.weight);
-      }
+      hex = mixHex(hex, tint.targetHex, tint.weight);
       usedTokens.add(i);
     }
   }
 
-  // 4. Apply brightness / saturation modifiers ("لامع", "فاتح", "غامق", "باهت", ...)
-  let satDelta = 0;
-  let lightDelta = 0;
+  // 4. Detect brightness / saturation modifiers ("لامع", "فاتح", "باهت", ...)
+  const hadDarkTint = remainderTokens.some((tok) => DARK_TINT_WORDS.includes(tok));
+  let isShiny = false;
+  let isLight = false;
+  let isMuted = false;
+
   for (let i = 0; i < remainderTokens.length; i++) {
     if (usedTokens.has(i)) continue;
     const tok = remainderTokens[i];
-    const mod = BRIGHTNESS_MODIFIERS.find((m) =>
-      m.words.some((w) => tok === normalizeArabic(w)),
-    );
-    if (mod) {
-      satDelta += mod.satDelta ?? 0;
-      lightDelta += mod.lightDelta ?? 0;
+    if (SHINY_MODIFIER_WORDS.some((w) => tok === normalizeArabic(w))) {
+      isShiny = true;
+      usedTokens.add(i);
+    } else if (LIGHT_MODIFIER_WORDS.some((w) => tok === normalizeArabic(w))) {
+      isLight = true;
+      usedTokens.add(i);
+    } else if (MUTED_MODIFIER_WORDS.some((w) => tok === normalizeArabic(w))) {
+      isMuted = true;
       usedTokens.add(i);
     }
   }
 
-  if (satDelta !== 0 || lightDelta !== 0) {
-    // When combining a dark tint (like "مسود") with "لامع", boost saturation strongly
-    // while keeping a deep rich tone instead of washing it back to pastel.
-    const hadDarkTint = remainderTokens.some((tok) =>
-      ['مسود', 'مظلم', 'معتم', 'قاتم', 'فاحم', 'اسود', 'غامق', 'داكن'].includes(tok),
-    );
-    const hadLightBase =
-      bestBase.label === 'أبيض' || bestBase.label === 'فضي' || bestBase.label === 'فضي كروم';
-    if (hadDarkTint && lightDelta > 0) {
-      hex = adjustHsl(hex, satDelta + 24, Math.min(lightDelta, 2));
-    } else if (hadLightBase && satDelta > 0) {
-      hex = adjustHsl(hex, satDelta, 0);
+  if (isLight) {
+    const [r, g, b] = hexToRgb(hex);
+    const [h, s, l] = rgbToHsl(r, g, b);
+    const rgbChroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (hadDarkTint) {
+      // Lift slightly without washing out deep tone
+      const [nr, ng, nb] = hslToRgb(h, s, clamp(l + 12, 8, 82));
+      hex = rgbToHex(nr, ng, nb);
+    } else if (l >= 92) {
+      hex = '#FFFFFF';
+    } else if (rgbChroma < 26 && l < 25) {
+      // "أسود فاتح" -> crisp charcoal rather than near-invisible black
+      const [nr, ng, nb] = hslToRgb(h, s, clamp(l + 26, 20, 62));
+      hex = rgbToHex(nr, ng, nb);
     } else {
-      hex = adjustHsl(hex, satDelta, lightDelta);
+      hex = mixHex(hex, '#FFFFFF', 0.38);
     }
+  }
+
+  if (isShiny) {
+    const [r, g, b] = hexToRgb(hex);
+    const [h, s, l] = rgbToHsl(r, g, b);
+    const rgbChroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (hadDarkTint) {
+      // Keep deep dark tone ("أحمر غامق/مسود لامع") while maxing vividness
+      const ns = rgbChroma < 16 ? s : clamp(Math.max(s + 36, 94), 0, 100);
+      const nl = clamp(Math.max(l + 3, 20), 18, 35);
+      const [nr, ng, nb] = hslToRgb(h, ns, nl);
+      hex = rgbToHex(nr, ng, nb);
+    } else if (l >= 80 && rgbChroma < 28) {
+      // "أبيض لامع" / "فضي لامع" -> crisp pure luminous white/silver without turning blue
+      hex = bestBase.label === 'أبيض' ? '#FFFFFF' : '#F4F8FF';
+    } else if (l <= 18 && rgbChroma < 26) {
+      // "أسود لامع" -> rich glossy obsidian sheen
+      const [nr, ng, nb] = hslToRgb(h, clamp(s + 6, 10, 24), 16);
+      hex = rgbToHex(nr, ng, nb);
+    } else if (isLight) {
+      // Light + Shiny -> luminous glowing pastel without turning dull
+      const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 30, 94), 0, 100);
+      const nl = clamp(l, 62, 78);
+      const [nr, ng, nb] = hslToRgb(h, ns, nl);
+      hex = rgbToHex(nr, ng, nb);
+    } else if (l < 40) {
+      // Inherently dark base ("كحلي لامع", "عنابي لامع", "زيتي لامع") -> vivid jewel glow
+      const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 26, 94), 0, 100);
+      const nl = clamp(l + 10, 26, 46);
+      const [nr, ng, nb] = hslToRgb(h, ns, nl);
+      hex = rgbToHex(nr, ng, nb);
+    } else {
+      // Standard vibrant colors ("أحمر لامع", "أزرق لامع", "وردي لامع", "أخضر لامع"):
+      // Pull into peak electric saturation (~52-58% lightness) instead of washing into pale pink!
+      const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 24, 96), 0, 100);
+      const nl = l > 62 ? clamp(l - 10, 52, 62) : clamp(Math.max(l, 50), 48, 56);
+      const [nr, ng, nb] = hslToRgb(h, ns, nl);
+      hex = rgbToHex(nr, ng, nb);
+    }
+  }
+
+  if (isMuted) {
+    hex = adjustHsl(hex, -28, 4);
   }
 
   return { hex, label: trimmed };

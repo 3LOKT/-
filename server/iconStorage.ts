@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 export const ICONS_DIR = path.resolve(process.cwd(), '.data/icons');
 export const MAX_ICON_BYTES = 3 * 1024 * 1024; // 3 MB
+export const DISCORD_ROLE_ICON_MAX_BYTES = 240 * 1024; // Safely under Discord's 256 KB role icon limit
 export const SAFE_ICON_FILENAME_RE = /^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|gif)$/;
 
 type DetectedImageType = {
@@ -220,3 +222,82 @@ export async function downloadDiscordAttachmentSafe(rawUrl: string): Promise<{
     return null;
   }
 }
+
+export async function downloadSafeExternalImageBuffer(rawUrl: string): Promise<{
+  filename: string;
+  iconUrl: string;
+  buffer: Buffer;
+} | null> {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' || isPrivateOrBlockedHost(parsed.hostname)) {
+      return null;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(parsed.toString(), {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'VELOR-ROLE-Bot/1.0',
+        Accept: 'image/png,image/jpeg,image/webp,image/gif,image/*;q=0.8',
+      },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    const saved = saveUploadedImageBuffer(buf);
+    return {
+      filename: saved.filename,
+      iconUrl: saved.iconUrl,
+      buffer: buf,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function normalizeRoleIconBufferForDiscord(buf: Buffer): Promise<Buffer> {
+  const detected = detectImageFormat(buf);
+  if (
+    detected &&
+    (detected.ext === 'png' || detected.ext === 'jpg') &&
+    buf.byteLength <= DISCORD_ROLE_ICON_MAX_BYTES
+  ) {
+    return buf;
+  }
+
+  const img = await loadImage(buf);
+  const srcW = Math.max(1, img.width || 256);
+  const srcH = Math.max(1, img.height || 256);
+
+  const renderAtSize = (targetSize: number, format: 'png' | 'jpeg', quality = 88): Buffer => {
+    const canvas = createCanvas(targetSize, targetSize);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, targetSize, targetSize);
+    const scale = Math.min(targetSize / srcW, targetSize / srcH);
+    const drawW = Math.max(1, Math.round(srcW * scale));
+    const drawH = Math.max(1, Math.round(srcH * scale));
+    const dx = Math.floor((targetSize - drawW) / 2);
+    const dy = Math.floor((targetSize - drawH) / 2);
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+    return format === 'png' ? canvas.toBuffer('image/png') : canvas.toBuffer('image/jpeg', quality);
+  };
+
+  for (const size of [256, 160, 128, 96]) {
+    const pngBuf = renderAtSize(size, 'png');
+    if (pngBuf.byteLength <= DISCORD_ROLE_ICON_MAX_BYTES) {
+      return pngBuf;
+    }
+  }
+
+  for (const quality of [86, 72, 58]) {
+    const jpgBuf = renderAtSize(192, 'jpeg', quality);
+    if (jpgBuf.byteLength <= DISCORD_ROLE_ICON_MAX_BYTES) {
+      return jpgBuf;
+    }
+  }
+
+  return renderAtSize(128, 'jpeg', 70);
+}
+
