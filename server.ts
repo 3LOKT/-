@@ -24,6 +24,7 @@ import {
   applyDiscordRoleColor,
   applyDiscordRoleIcon,
   buildVelorAuditReason,
+  buildVelorMemberGrantAuditReason,
   deleteAllServerRoles,
   deleteSingleServerRole,
   ensureBotConnected,
@@ -858,7 +859,15 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
 
     if (addMemberId) {
       const member = await liveGuild.members.fetch(addMemberId);
-      await member.roles.add(discordRole);
+      await member.roles.add(
+        discordRole,
+        buildVelorMemberGrantAuditReason(
+          `Private VIP Role Member Grant via Dashboard to ${member.user.username}`,
+          updated.ownerId,
+          member.id,
+          updated.expiresAt,
+        ),
+      );
     }
 
     if (removeMemberId) {
@@ -867,7 +876,15 @@ app.patch('/api/guilds/:guildId/private-roles/:roleId', async (req, res) => {
         return;
       }
       const member = await liveGuild.members.fetch(removeMemberId);
-      await member.roles.remove(discordRole);
+      await member.roles.remove(
+        discordRole,
+        buildVelorMemberGrantAuditReason(
+          `Private VIP Role Member Removed via Dashboard from ${member.user.username}`,
+          updated.ownerId,
+          member.id,
+          updated.expiresAt,
+        ),
+      );
     }
 
     upsertPrivateRole(updated);

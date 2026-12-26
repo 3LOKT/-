@@ -602,9 +602,48 @@ export async function syncPrivateRoleFromDiscord(
   const hasColorsObject = discordRole.colors !== undefined && discordRole.colors !== null;
   const secondaryColorInt = discordRole.colors?.secondaryColor ?? null;
 
+  const liveOwnerDisplayName =
+    ownerMember
+      ? (ownerMember.displayName || ownerMember.user.globalName || ownerMember.user.username).trim()
+      : existing.ownerDisplayName;
+  const liveOwnerUsername = ownerMember?.user.username ?? existing.ownerUsername;
+
+  let syncedRoleName = discordRole.name;
+  const defaultRoleMatch = syncedRoleName.match(/^role\s+of\s+(.+)$/i);
+  if (defaultRoleMatch?.[1] && ownerMember) {
+    const embeddedName = defaultRoleMatch[1].trim().toLowerCase();
+    const prevNames = new Set(
+      [existing.ownerDisplayName, existing.ownerUsername]
+        .filter(Boolean)
+        .map((n) => n.trim().toLowerCase()),
+    );
+    if (
+      liveOwnerDisplayName &&
+      embeddedName !== liveOwnerDisplayName.toLowerCase() &&
+      prevNames.has(embeddedName)
+    ) {
+      const nextDefaultName = `role of ${liveOwnerDisplayName}`.slice(0, 80);
+      if (discordRole.editable) {
+        await discordRole
+          .setName(
+            nextDefaultName,
+            buildVelorAuditReason(
+              `Auto-synced owner display name to ${liveOwnerDisplayName}`,
+              existing.ownerId,
+              existing.expiresAt,
+            ),
+          )
+          .catch(() => null);
+        syncedRoleName = discordRole.name;
+      } else {
+        syncedRoleName = nextDefaultName;
+      }
+    }
+  }
+
   const updated: PrivateRoleRecord = {
     ...existing,
-    name: discordRole.name,
+    name: syncedRoleName,
     primaryColor: primaryColorInt ? intToHex(primaryColorInt) : existing.primaryColor,
     secondaryColor:
       secondaryColorInt && secondaryColorInt !== 0
@@ -613,8 +652,8 @@ export async function syncPrivateRoleFromDiscord(
           ? null
           : existing.secondaryColor,
     iconUrl: discordRole.iconURL({ extension: 'png', size: 256 }) || existing.iconUrl,
-    ownerUsername: ownerMember?.user.username ?? existing.ownerUsername,
-    ownerDisplayName: ownerMember?.displayName ?? existing.ownerDisplayName,
+    ownerUsername: liveOwnerUsername,
+    ownerDisplayName: liveOwnerDisplayName,
     ownerAvatarUrl:
       ownerMember?.user.displayAvatarURL({ extension: 'png', size: 128 }) ?? existing.ownerAvatarUrl,
     members,
@@ -658,25 +697,6 @@ export function buildVipRoleButtons(roleId: string): ActionRowBuilder<ButtonBuil
   return [row1, row2];
 }
 
-async function buildRoleCardWarningContent(
-  guild: Guild,
-  record: PrivateRoleRecord,
-): Promise<string> {
-  const liveRole =
-    (await guild.roles.fetch(record.roleId).catch(() => null)) ?? guild.roles.cache.get(record.roleId);
-  if (!liveRole) return '';
-  const botMember = (await guild.members.fetchMe().catch(() => null)) ?? guild.members.me;
-  const botRoleName = botMember?.roles.highest.name || 'VELOR ROLE';
-  if (!liveRole.editable) {
-    return `⚠️ تنبيه الترتيب: رول «${liveRole.name}» مرتفع فوق ورول البوت «${botRoleName}» نازل تحته في إعدادات الرتب، لذلك لن يقدر البوت على تعديله أو إعطائه أو إزالته حتى ترفع رول البوت فوقه.`;
-  }
-  const blockingRole = await findHigherColoredRoleConflict(guild, liveRole, record.ownerId);
-  if (blockingRole) {
-    return `⚠️ تنبيه اللون: رول «${blockingRole.name}» مرتفع فوق ورولك «${liveRole.name}» نازل تحته وله لون مخصص، لذلك يظهر لون «${blockingRole.name}» على اسمك بدل لون رولك حتى ترفع رولك فوقه أو تزيل اللون من «${blockingRole.name}».`;
-  }
-  return '';
-}
-
 export async function refreshTrackedRoleMessage(
   guild: Guild,
   record: PrivateRoleRecord,
@@ -694,9 +714,8 @@ export async function refreshTrackedRoleMessage(
     const attachment = new AttachmentBuilder(png, {
       name: `role-${record.roleId}-v${record.cardVersion}.png`,
     });
-    const warningContent = await buildRoleCardWarningContent(guild, record);
     await msg.edit({
-      content: warningContent,
+      content: '',
       files: [attachment],
       attachments: [],
       components: buildVipRoleButtons(record.roleId),
@@ -887,7 +906,7 @@ export function buildVelorAuditReason(
   const parsedExp = expiresAt ? Date.parse(expiresAt) : 0;
   const expMs = Number.isFinite(parsedExp) && parsedExp > 0 ? Math.floor(parsedExp) : 0;
   const tag = `[VELOR o=${ownerId} exp=${expMs}]`;
-  const cleanBase = baseReason.replace(/\[VELOR[^\]]*\]/g, '').trim().slice(0, 440);
+  const cleanBase = baseReason.replace(/\[VELOR(?:_MEMBER)?[^\]]*\]/g, '').trim().slice(0, 440);
   return `${cleanBase} ${tag}`.trim();
 }
 
@@ -900,6 +919,33 @@ export function parseVelorAuditTag(
   const expMs = m[2] ? Number.parseInt(m[2], 10) : 0;
   return {
     ownerId: m[1],
+    expMs: Number.isFinite(expMs) && expMs > 0 ? expMs : 0,
+  };
+}
+
+export function buildVelorMemberGrantAuditReason(
+  baseReason: string,
+  ownerId: string,
+  memberId: string,
+  expiresAt?: string | null,
+): string {
+  const parsedExp = expiresAt ? Date.parse(expiresAt) : 0;
+  const expMs = Number.isFinite(parsedExp) && parsedExp > 0 ? Math.floor(parsedExp) : 0;
+  const tag = `[VELOR_MEMBER o=${ownerId} m=${memberId} exp=${expMs}]`;
+  const cleanBase = baseReason.replace(/\[VELOR(?:_MEMBER)?[^\]]*\]/g, '').trim().slice(0, 410);
+  return `${cleanBase} ${tag}`.trim();
+}
+
+export function parseVelorMemberGrantAuditTag(
+  reason: string | null | undefined,
+): { ownerId: string; memberId: string; expMs: number } | null {
+  if (!reason) return null;
+  const m = reason.match(/\[VELOR_MEMBER\s+o=(\d{16,22})\s+m=(\d{16,22})(?:\s+exp=(\d+))?\]/);
+  if (!m?.[1] || !m?.[2]) return null;
+  const expMs = m[3] ? Number.parseInt(m[3], 10) : 0;
+  return {
+    ownerId: m[1],
+    memberId: m[2],
     expMs: Number.isFinite(expMs) && expMs > 0 ? expMs : 0,
   };
 }
@@ -941,6 +987,11 @@ function buildRecoveredRoleRecord(
   const secondaryHex = secondaryInt && secondaryInt !== 0 ? intToHex(secondaryInt) : null;
   const members = buildMembersListFromRole(role, ownerMember);
   const expiresAt = expiresMs > 0 ? new Date(expiresMs).toISOString() : null;
+  const ownerDisplay = (
+    ownerMember.displayName ||
+    ownerMember.user.globalName ||
+    ownerMember.user.username
+  ).trim();
   return upsertPrivateRole({
     roleId: role.id,
     guildId: guild.id,
@@ -951,7 +1002,7 @@ function buildRecoveredRoleRecord(
     iconUrl: role.iconURL({ extension: 'png', size: 256 }),
     ownerId: ownerMember.id,
     ownerUsername: ownerMember.user.username,
-    ownerDisplayName: ownerMember.displayName,
+    ownerDisplayName: ownerDisplay,
     ownerAvatarUrl: ownerMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
     members,
     memberCount: Math.max(1, members.length),
@@ -962,10 +1013,142 @@ function buildRecoveredRoleRecord(
   });
 }
 
+export async function syncMemberProfileAcrossGuild(
+  guild: Guild,
+  member: GuildMember,
+  previousNames: Array<string | null | undefined> = [],
+): Promise<void> {
+  if (member.user.bot) return;
+  const guildCfg = getOrCreateGuildConfig(guild.id);
+  const newDisplayName = (
+    member.displayName ||
+    member.user.globalName ||
+    member.user.username
+  ).trim();
+  const newUsername = member.user.username;
+  const newAvatarUrl = member.user.displayAvatarURL({ extension: 'png', size: 128 });
+
+  const oldNameSet = new Set<string>();
+  for (const n of previousNames) {
+    const clean = n?.trim().toLowerCase();
+    if (clean) oldNameSet.add(clean);
+  }
+
+  for (const record of Object.values(guildCfg.privateRoles)) {
+    let changed = false;
+    const nextRecord: PrivateRoleRecord = { ...record };
+
+    if (record.ownerId === member.id) {
+      if (record.ownerDisplayName) oldNameSet.add(record.ownerDisplayName.trim().toLowerCase());
+      if (record.ownerUsername) oldNameSet.add(record.ownerUsername.trim().toLowerCase());
+
+      if (
+        record.ownerDisplayName !== newDisplayName ||
+        record.ownerUsername !== newUsername ||
+        record.ownerAvatarUrl !== newAvatarUrl
+      ) {
+        nextRecord.ownerDisplayName = newDisplayName;
+        nextRecord.ownerUsername = newUsername;
+        nextRecord.ownerAvatarUrl = newAvatarUrl;
+        changed = true;
+      }
+
+      const defaultRoleMatch = record.name.match(/^role\s+of\s+(.+)$/i);
+      if (defaultRoleMatch?.[1] && newDisplayName) {
+        const embeddedOldName = defaultRoleMatch[1].trim().toLowerCase();
+        if (embeddedOldName !== newDisplayName.toLowerCase() && oldNameSet.has(embeddedOldName)) {
+          const nextDefaultRoleName = `role of ${newDisplayName}`.slice(0, 80);
+          const discordRole =
+            guild.roles.cache.get(record.roleId) ??
+            (await guild.roles.fetch(record.roleId).catch(() => null));
+          if (discordRole && discordRole.name !== nextDefaultRoleName) {
+            if (discordRole.editable) {
+              await discordRole
+                .setName(
+                  nextDefaultRoleName,
+                  buildVelorAuditReason(
+                    `Auto-synced owner display name to ${newDisplayName}`,
+                    member.id,
+                    record.expiresAt,
+                  ),
+                )
+                .catch(() => null);
+              nextRecord.name = discordRole.name;
+            } else {
+              nextRecord.name = nextDefaultRoleName;
+            }
+            changed = true;
+          } else if (record.name !== nextDefaultRoleName) {
+            nextRecord.name = nextDefaultRoleName;
+            changed = true;
+          }
+        }
+      }
+    }
+
+    const memberIdx = record.members.findIndex((m) => m.id === member.id);
+    if (memberIdx !== -1) {
+      const mInfo = record.members[memberIdx];
+      if (
+        mInfo.displayName !== newDisplayName ||
+        mInfo.username !== newUsername ||
+        mInfo.avatarUrl !== newAvatarUrl
+      ) {
+        const updatedMembers = [...record.members];
+        updatedMembers[memberIdx] = {
+          id: member.id,
+          username: newUsername,
+          displayName: newDisplayName,
+          avatarUrl: newAvatarUrl,
+        };
+        nextRecord.members = updatedMembers;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      const saved = upsertPrivateRole(nextRecord);
+      await refreshTrackedRoleMessage(guild, saved).catch(() => null);
+    }
+  }
+}
+
+export async function resolveMemberFromPrefixArgs(
+  guild: Guild,
+  rawArgs: string,
+): Promise<{ member: GuildMember | null; remaining: string }> {
+  const trimmed = rawArgs.trim();
+  if (!trimmed) return { member: null, remaining: '' };
+
+  const mentionMatch = trimmed.match(/<@!?(\d{16,22})>/);
+  if (mentionMatch?.[1]) {
+    const member = await guild.members
+      .fetch({ user: mentionMatch[1], force: true })
+      .catch(() => guild.members.cache.get(mentionMatch[1]) ?? null);
+    const remaining = trimmed.replace(mentionMatch[0], '').trim();
+    return { member: member && !member.user.bot ? member : null, remaining };
+  }
+
+  const idMatch = trimmed.match(/\b(\d{16,22})\b/);
+  if (idMatch?.[1]) {
+    const member = await guild.members
+      .fetch({ user: idMatch[1], force: true })
+      .catch(() => guild.members.cache.get(idMatch[1]) ?? null);
+    if (member && !member.user.bot) {
+      return { member, remaining: trimmed.replace(idMatch[0], '').trim() };
+    }
+  }
+
+  return { member: null, remaining: trimmed };
+}
+
 async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
   try {
     await guild.roles.fetch().catch(() => null);
-    await guild.members.fetch({ time: 4000 }).catch(() => null);
+    const fetchedMembers = await guild.members.fetch({ time: 4000 }).catch(() => null);
+    const hasFullMemberCache =
+      (fetchedMembers !== null && fetchedMembers.size >= Math.max(1, guild.memberCount - 2)) ||
+      guild.members.cache.size >= Math.max(1, guild.memberCount - 2);
     const guildCfg = getOrCreateGuildConfig(guild.id, {
       guildName: guild.name,
       guildIconUrl: guild.iconURL({ extension: 'png', size: 128 }),
@@ -979,6 +1162,7 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
       createdByBot?: boolean;
       earliestBotAssigneeId?: string;
       earliestBotAssignTs?: number;
+      hasMemberGrantLogs?: boolean;
     }
 
     const auditHints = new Map<string, RoleAuditHints>();
@@ -1039,18 +1223,38 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
         const targetUid = entry.targetId;
         if (!targetUid) continue;
         const addedRolesChange = entry.changes.find((c) => c.key === '$add');
+        const removedRolesChange = entry.changes.find((c) => c.key === '$remove');
         const addedList = Array.isArray(addedRolesChange?.new)
           ? (addedRolesChange.new as Array<{ id?: string }>)
           : [];
-        const tag = parseVelorAuditTag(entry.reason);
+        const removedList = Array.isArray(removedRolesChange?.new)
+          ? (removedRolesChange.new as Array<{ id?: string }>)
+          : [];
+        const ownerTag = parseVelorAuditTag(entry.reason);
+        const memberGrantTag = parseVelorMemberGrantAuditTag(entry.reason);
+        const isExplicitMemberGrant =
+          Boolean(memberGrantTag) ||
+          /Granted private role access|Member Grant|Member Removed/i.test(entry.reason || '');
+
         for (const roleRef of addedList) {
           if (!roleRef?.id) continue;
           const h = ensureHints(roleRef.id);
-          if (tag) {
+          if (ownerTag) {
             h.createdByBot = true;
-            recordTag(roleRef.id, tag, entry.createdTimestamp);
+            recordTag(roleRef.id, ownerTag, entry.createdTimestamp);
+          } else if (memberGrantTag) {
+            h.createdByBot = true;
+            h.hasMemberGrantLogs = true;
+            recordTag(
+              roleRef.id,
+              { ownerId: memberGrantTag.ownerId, expMs: memberGrantTag.expMs },
+              entry.createdTimestamp,
+            );
+          } else if (isExplicitMemberGrant) {
+            h.hasMemberGrantLogs = true;
           }
-          if (botId && entry.executorId === botId) {
+
+          if (botId && entry.executorId === botId && !isExplicitMemberGrant) {
             h.createdByBot = true;
             if (
               h.earliestBotAssignTs === undefined ||
@@ -1061,6 +1265,63 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
             }
           }
         }
+
+        for (const roleRef of removedList) {
+          if (!roleRef?.id) continue;
+          const h = ensureHints(roleRef.id);
+          if (ownerTag) {
+            h.createdByBot = true;
+            recordTag(roleRef.id, ownerTag, entry.createdTimestamp);
+          } else if (memberGrantTag) {
+            h.createdByBot = true;
+            h.hasMemberGrantLogs = true;
+            recordTag(
+              roleRef.id,
+              { ownerId: memberGrantTag.ownerId, expMs: memberGrantTag.expMs },
+              entry.createdTimestamp,
+            );
+          }
+        }
+      }
+    }
+
+    // Reconcile any existing stored private role whose ownerId contradicts the authoritative
+    // Discord Audit Log User ID tag, and refresh live owner display names/usernames/avatars.
+    for (const existing of Object.values(guildCfg.privateRoles)) {
+      const hints = auditHints.get(existing.roleId);
+      if (hints?.latestTag && hints.latestTag.ownerId !== existing.ownerId) {
+        const trueOwner =
+          guild.members.cache.get(hints.latestTag.ownerId) ??
+          (await guild.members.fetch(hints.latestTag.ownerId).catch(() => null));
+        if (trueOwner && !trueOwner.user.bot) {
+          const trueDisplay = (
+            trueOwner.displayName ||
+            trueOwner.user.globalName ||
+            trueOwner.user.username
+          ).trim();
+          upsertPrivateRole({
+            ...existing,
+            ownerId: trueOwner.id,
+            ownerUsername: trueOwner.user.username,
+            ownerDisplayName: trueDisplay,
+            ownerAvatarUrl: trueOwner.user.displayAvatarURL({ extension: 'png', size: 128 }),
+          });
+        }
+      }
+    }
+
+    const syncedMembers = new Set<string>();
+    for (const record of Object.values(guildCfg.privateRoles)) {
+      if (syncedMembers.has(record.ownerId)) continue;
+      syncedMembers.add(record.ownerId);
+      const liveOwner =
+        guild.members.cache.get(record.ownerId) ??
+        (await guild.members.fetch(record.ownerId).catch(() => null));
+      if (liveOwner && !liveOwner.user.bot) {
+        await syncMemberProfileAcrossGuild(guild, liveOwner, [
+          record.ownerDisplayName,
+          record.ownerUsername,
+        ]).catch(() => null);
       }
     }
 
@@ -1073,7 +1334,7 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
       let ownerMember: GuildMember | null = null;
       let recoveredExpMs = 0;
 
-      // 1. Authoritative [VELOR o=... exp=...] audit tag
+      // 1. Authoritative [VELOR o=... exp=...] / [VELOR_MEMBER o=...] audit tag
       if (hints?.latestTag) {
         recoveredExpMs = hints.latestTag.expMs;
         ownerMember =
@@ -1082,10 +1343,12 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
         if (ownerMember?.user.bot) ownerMember = null;
       }
 
-      // 2. Bot-created role without tag -> earliest bot-assigned member who holds the role
+      // 2. Bot-created role without tag -> earliest direct owner assignment (excluding member grants)
       if (!ownerMember && hints?.createdByBot && hints.earliestBotAssigneeId) {
-        const candidate = holders.find((m) => m.id === hints.earliestBotAssigneeId) ?? null;
-        if (candidate) ownerMember = candidate;
+        const candidate =
+          holders.find((m) => m.id === hints.earliestBotAssigneeId) ??
+          (await guild.members.fetch(hints.earliestBotAssigneeId).catch(() => null));
+        if (candidate && !candidate.user.bot) ownerMember = candidate;
       }
 
       // 3. Explicit "role of <name>" naming match
@@ -1097,13 +1360,16 @@ async function autoRecoverGuildPrivateRoles(guild: Guild): Promise<void> {
               m.displayName.toLowerCase() === targetName ||
               m.user.username.toLowerCase() === targetName ||
               (m.user.globalName ? m.user.globalName.toLowerCase() === targetName : false),
-          ) ?? (holders.length === 1 ? holders[0] : null);
+          ) ?? (hasFullMemberCache && !hints?.hasMemberGrantLogs && holders.length === 1 ? holders[0] : null);
       }
 
-      // 4. Single non-bot holder (colored, custom-icon, or created by bot)
+      // 4. Single non-bot holder — ONLY allowed when full guild member cache is verified loaded
+      //    and no non-owner member grant logs exist (prevents cold-cache recipient hijacking)
       const primaryColorInt = role.colors?.primaryColor ?? role.color;
       if (
         !ownerMember &&
+        hasFullMemberCache &&
+        !hints?.hasMemberGrantLogs &&
         holders.length === 1 &&
         (hints?.createdByBot || primaryColorInt !== 0 || Boolean(role.icon))
       ) {
@@ -1147,8 +1413,12 @@ async function recoverPrivateRoleForInteraction(
     return null;
   }
 
-  if (!options?.fastOnly) {
-    await guild.members.fetch({ time: 4000 }).catch(() => null);
+  let hasFullMemberCache = guild.members.cache.size >= Math.max(1, guild.memberCount - 2);
+  if (!options?.fastOnly && !hasFullMemberCache) {
+    const fetched = await guild.members.fetch({ time: 4000 }).catch(() => null);
+    hasFullMemberCache =
+      (fetched !== null && fetched.size >= Math.max(1, guild.memberCount - 2)) ||
+      guild.members.cache.size >= Math.max(1, guild.memberCount - 2);
   }
 
   const holders = Array.from(discordRole.members.values()).filter((m) => !m.user.bot);
@@ -1156,42 +1426,67 @@ async function recoverPrivateRoleForInteraction(
   let recoveredExpMs = 0;
 
   if (options?.fastOnly) {
-    const [createLogs, memberRoleLogs] = await Promise.race([
+    const [createLogs, updateLogs, memberRoleLogs] = await Promise.race([
       Promise.all([
-        guild.fetchAuditLogs({ limit: 25, type: AuditLogEvent.RoleCreate }).catch(() => null),
-        guild.fetchAuditLogs({ limit: 25, type: AuditLogEvent.MemberRoleUpdate }).catch(() => null),
+        guild.fetchAuditLogs({ limit: 40, type: AuditLogEvent.RoleCreate }).catch(() => null),
+        guild.fetchAuditLogs({ limit: 40, type: AuditLogEvent.RoleUpdate }).catch(() => null),
+        guild.fetchAuditLogs({ limit: 40, type: AuditLogEvent.MemberRoleUpdate }).catch(() => null),
       ]),
-      new Promise<[null, null]>((resolve) => setTimeout(() => resolve([null, null]), 1100)),
+      new Promise<[null, null, null]>((resolve) => setTimeout(() => resolve([null, null, null]), 1200)),
     ]);
+
+    const newestTagRef: { current: { ownerId: string; expMs: number; ts: number } | null } = {
+      current: null,
+    };
+    const considerTag = (ownerId: string, expMs: number, ts: number) => {
+      if (!newestTagRef.current || ts >= newestTagRef.current.ts) {
+        newestTagRef.current = { ownerId, expMs, ts };
+      }
+    };
+
     if (createLogs) {
       for (const entry of createLogs.entries.values()) {
         if (entry.targetId !== roleId) continue;
         const tag = parseVelorAuditTag(entry.reason);
-        if (tag) {
-          recoveredExpMs = tag.expMs;
-          verifiedOwner =
-            guild.members.cache.get(tag.ownerId) ??
-            (await guild.members.fetch(tag.ownerId).catch(() => null));
-          break;
-        }
+        if (tag) considerTag(tag.ownerId, tag.expMs, entry.createdTimestamp);
       }
     }
-    if (!verifiedOwner && memberRoleLogs) {
-      for (const entry of memberRoleLogs.entries.values()) {
+    if (updateLogs) {
+      for (const entry of updateLogs.entries.values()) {
+        if (entry.targetId !== roleId) continue;
         const tag = parseVelorAuditTag(entry.reason);
-        if (!tag) continue;
+        if (tag) considerTag(tag.ownerId, tag.expMs, entry.createdTimestamp);
+      }
+    }
+    if (memberRoleLogs) {
+      for (const entry of memberRoleLogs.entries.values()) {
+        const ownerTag = parseVelorAuditTag(entry.reason);
+        const memberGrantTag = parseVelorMemberGrantAuditTag(entry.reason);
+        if (!ownerTag && !memberGrantTag) continue;
         const addedRolesChange = entry.changes.find((c) => c.key === '$add');
+        const removedRolesChange = entry.changes.find((c) => c.key === '$remove');
         const addedList = Array.isArray(addedRolesChange?.new)
           ? (addedRolesChange.new as Array<{ id?: string }>)
           : [];
-        if (addedList.some((r) => r?.id === roleId)) {
-          recoveredExpMs = tag.expMs;
-          verifiedOwner =
-            guild.members.cache.get(tag.ownerId) ??
-            (await guild.members.fetch(tag.ownerId).catch(() => null));
-          break;
+        const removedList = Array.isArray(removedRolesChange?.new)
+          ? (removedRolesChange.new as Array<{ id?: string }>)
+          : [];
+        if (addedList.some((r) => r?.id === roleId) || removedList.some((r) => r?.id === roleId)) {
+          if (ownerTag) considerTag(ownerTag.ownerId, ownerTag.expMs, entry.createdTimestamp);
+          else if (memberGrantTag) {
+            considerTag(memberGrantTag.ownerId, memberGrantTag.expMs, entry.createdTimestamp);
+          }
         }
       }
+    }
+
+    const latestTag = newestTagRef.current;
+    if (latestTag) {
+      recoveredExpMs = latestTag.expMs;
+      verifiedOwner =
+        guild.members.cache.get(latestTag.ownerId) ??
+        (await guild.members.fetch(latestTag.ownerId).catch(() => null));
+      if (verifiedOwner?.user.bot) verifiedOwner = null;
     }
   }
 
@@ -1203,7 +1498,7 @@ async function recoverPrivateRoleForInteraction(
     return null;
   };
 
-  if (!verifiedOwner && holders.length === 1) {
+  if (!verifiedOwner && hasFullMemberCache && holders.length === 1) {
     verifiedOwner = holders[0];
   } else if (!verifiedOwner && interaction?.message) {
     const slashMetaUserId = interaction.message.interactionMetadata?.user?.id;
@@ -1226,9 +1521,13 @@ async function recoverPrivateRoleForInteraction(
   return buildRecoveredRoleRecord(guild, discordRole, verifiedOwner, recoveredExpMs);
 }
 
-function findHeldNonOwnedPrivateRole(guild: Guild, userId: string): PrivateRoleRecord | null {
+async function findHeldNonOwnedPrivateRole(
+  guild: Guild,
+  userId: string,
+): Promise<PrivateRoleRecord | null> {
   const guildCfg = getOrCreateGuildConfig(guild.id);
-  const member = guild.members.cache.get(userId);
+  const member =
+    guild.members.cache.get(userId) ?? (await guild.members.fetch(userId).catch(() => null));
   for (const record of Object.values(guildCfg.privateRoles)) {
     if (record.ownerId === userId) continue;
     const inLiveCache = Boolean(member?.roles.cache.has(record.roleId));
@@ -1265,15 +1564,22 @@ async function findOrRecoverPrivateRoleByOwner(
   const member = await guild.members.fetch(userId).catch(() => null);
   if (!member) return null;
 
+  const fetchedAll = await guild.members.fetch({ time: 3500 }).catch(() => null);
+  const hasFullMemberCache =
+    (fetchedAll !== null && fetchedAll.size >= Math.max(1, guild.memberCount - 2)) ||
+    guild.members.cache.size >= Math.max(1, guild.memberCount - 2);
+
   const guildCfg = getOrCreateGuildConfig(guild.id);
   const candidates = Array.from(member.roles.cache.values())
     .filter((r) => isPersonalRoleCandidate(r, guildCfg.granterRoleId))
     .filter((r) => !guildCfg.privateRoles[r.id])
     .filter((r) => {
+      // Strictly never claim an unlinked role as owned by a member on a partial cache;
+      // otherwise a recipient who was given a friend's role could gain ownership!
+      if (isRoleOfMemberName(r.name, member)) return true;
+      if (!hasFullMemberCache) return false;
       const holders = r.members.filter((m) => !m.user.bot).size;
-      // Only recover an unlinked role as owned by this user if they are its sole holder
-      // or the role is explicitly named "role of <their name>".
-      return holders === 1 || isRoleOfMemberName(r.name, member);
+      return holders === 1;
     })
     .sort((a, b) => {
       const aPref = isRoleOfMemberName(a.name, member) ? 0 : 1;
@@ -1487,11 +1793,8 @@ async function sendRoleCardReply(
   });
   const components = options?.viewOnly ? [] : buildVipRoleButtons(synced.roleId);
 
-  const hierarchyWarning = await buildRoleCardWarningContent(guild, synced);
-
   if ('author' in target) {
     const sent = await target.reply({
-      ...(hierarchyWarning ? { content: hierarchyWarning } : {}),
       files: [attachment],
       components,
     });
@@ -1502,7 +1805,7 @@ async function sendRoleCardReply(
     }
   } else {
     const sent = await target.editReply({
-      content: hierarchyWarning,
+      content: '',
       files: [attachment],
       components,
     });
@@ -1814,29 +2117,14 @@ function attachBotHandlers(client: Client): void {
       const rolyArgs = (rolyMatch[1] || '').trim();
 
       if (rolyArgs) {
-        const mentionIdMatch =
-          rolyArgs.match(/<@!?(\d{16,22})>/) || rolyArgs.match(/\b(\d{16,22})\b/);
-        let viewedMember: GuildMember | null = null;
-        if (mentionIdMatch?.[1]) {
-          viewedMember = await message.guild.members.fetch(mentionIdMatch[1]).catch(() => null);
-        } else {
-          await message.guild.members.fetch({ time: 3000 }).catch(() => null);
-          const q = rolyArgs.replace(/^@/, '').trim().toLowerCase();
-          viewedMember =
-            message.guild.members.cache.find(
-              (m) =>
-                !m.user.bot &&
-                (m.user.username.toLowerCase() === q ||
-                  m.displayName.toLowerCase() === q ||
-                  (m.user.globalName ? m.user.globalName.toLowerCase() === q : false)),
-            ) ?? null;
-        }
+        const resolved = await resolveMemberFromPrefixArgs(message.guild, rolyArgs);
+        const viewedMember = resolved.member;
 
         if (!viewedMember) {
           await replyWithNoticeCard(message, {
             title: 'تعذر العثور على العضو',
             subtitle: message.guild.name,
-            message: 'لم يتم العثور على العضو المذكور داخل هذا السيرفر. جرّب منشن العضو بشكل مباشر مثل: !Roly @الاسم',
+            message: 'يرجى منشن العضو بشكل مباشر أو كتابة الآيدي، مثل: !رولي @الاسم',
             tone: 'error',
             avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
           });
@@ -1845,43 +2133,56 @@ function attachBotHandlers(client: Client): void {
 
         const viewedRole = await findOrRecoverPrivateRoleByOwner(message.guild, viewedMember.id);
         if (!viewedRole) {
+          const liveViewedName = (
+            viewedMember.displayName ||
+            viewedMember.user.globalName ||
+            viewedMember.user.username
+          ).trim();
           await replyWithNoticeCard(message, {
             title: 'لا يوجد رول خاص',
-            subtitle: viewedMember.displayName || viewedMember.user.username,
-            message: `العضو ${viewedMember.displayName || viewedMember.user.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً في هذا السيرفر.`,
+            subtitle: liveViewedName,
+            message: `العضو ${liveViewedName} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً في هذا السيرفر.`,
             tone: 'info',
             avatarUrl: viewedMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
           });
           return;
         }
 
+        await syncMemberProfileAcrossGuild(message.guild, viewedMember, [
+          viewedRole.ownerDisplayName,
+          viewedRole.ownerUsername,
+        ]).catch(() => null);
+        const latestViewedRole = findPrivateRoleById(message.guild.id, viewedRole.roleId) ?? viewedRole;
+
         // Send only the clean PNG card without control buttons
-        await sendRoleCardReply(message, message.guild, viewedRole, { viewOnly: true });
+        await sendRoleCardReply(message, message.guild, latestViewedRole, { viewOnly: true });
         return;
       }
 
       const ownedRole = await findOrRecoverPrivateRoleByOwner(message.guild, message.author.id);
       if (!ownedRole) {
-        const held = findHeldNonOwnedPrivateRole(message.guild, message.author.id);
-        await replyWithNoticeCard(message, held
-          ? {
-              title: 'التحكم لمالك الرول فقط',
-              subtitle: held.name,
-              message: `أنت تحمل رول ${held.name} المملوك لـ ${held.ownerDisplayName || held.ownerUsername}، لكن التحكم والتعديل مخصص لمالك الرول الأساسي فقط.`,
-              tone: 'warning',
-              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-            }
-          : {
-              title: 'ليس لديك رول خاص',
-              subtitle: message.member?.displayName || message.author.username,
-              message: 'لا يوجد لديك رول خاص مسجل باسمك حالياً في هذا السيرفر. اطلب من صاحب رتبة المنح إنشاء رولك الخاص عبر !رول.',
-              tone: 'info',
-              avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
-            });
+        await replyWithNoticeCard(message, {
+          title: 'ليس لديك رول خاص',
+          subtitle: message.member?.displayName || message.author.username,
+          message: 'لا يوجد لديك رول خاص مسجل باسمك حالياً في هذا السيرفر.',
+          tone: 'info',
+          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
         return;
       }
 
-      await sendRoleCardReply(message, message.guild, ownedRole);
+      const freshSelfMember =
+        (await message.guild.members.fetch({ user: message.author.id, force: true }).catch(() => null)) ??
+        message.member;
+      if (freshSelfMember) {
+        await syncMemberProfileAcrossGuild(message.guild, freshSelfMember, [
+          ownedRole.ownerDisplayName,
+          ownedRole.ownerUsername,
+        ]).catch(() => null);
+      }
+      const latestOwnedRole = findPrivateRoleById(message.guild.id, ownedRole.roleId) ?? ownedRole;
+
+      await sendRoleCardReply(message, message.guild, latestOwnedRole);
       return;
     }
 
@@ -2086,22 +2387,10 @@ function attachBotHandlers(client: Client): void {
     if (revokeMatch) {
       const caller = await message.guild.members.fetch(message.author.id).catch(() => null);
       const argsText = (revokeMatch[1] || '').trim();
-      const mentionIdMatch = argsText.match(/<@!?(\d{16,22})>/) || argsText.match(/\b(\d{16,22})\b/);
-      let targetMember: GuildMember | null = null;
-      if (mentionIdMatch?.[1]) {
-        targetMember = await message.guild.members.fetch(mentionIdMatch[1]).catch(() => null);
-      } else if (argsText) {
-        await message.guild.members.fetch({ time: 3000 }).catch(() => null);
-        const q = argsText.replace(/^@/, '').trim().toLowerCase();
-        targetMember =
-          message.guild.members.cache.find(
-            (m) =>
-              !m.user.bot &&
-              (m.user.username.toLowerCase() === q ||
-                m.displayName.toLowerCase() === q ||
-                (m.user.globalName ? m.user.globalName.toLowerCase() === q : false)),
-          ) ?? null;
-      }
+      const resolvedRevoke = argsText
+        ? await resolveMemberFromPrefixArgs(message.guild, argsText)
+        : { member: null, remaining: '' };
+      const targetMember = resolvedRevoke.member;
 
       // Safety: if caller owns a private role and target holds THAT role (and is not its owner),
       // remove ONLY the member from caller's role without deleting the role itself.
@@ -2126,7 +2415,15 @@ function attachBotHandlers(client: Client): void {
               });
               return;
             }
-            await targetMember.roles.remove(discordRole);
+            await targetMember.roles.remove(
+              discordRole,
+              buildVelorMemberGrantAuditReason(
+                `Private VIP Role Member Removed via !سحب by ${caller.user.username}`,
+                callerOwned.ownerId,
+                targetMember.id,
+                callerOwned.expiresAt,
+              ),
+            );
             const synced =
               (await syncPrivateRoleFromDiscord(message.guild, callerOwned.roleId, {
                 removedMemberId: targetMember.id,
@@ -2182,7 +2479,7 @@ function attachBotHandlers(client: Client): void {
 
       const ownedRole = await findOrRecoverPrivateRoleByOwner(message.guild, targetMember.id);
       if (!ownedRole) {
-        const heldRole = findHeldNonOwnedPrivateRole(message.guild, targetMember.id);
+        const heldRole = await findHeldNonOwnedPrivateRole(message.guild, targetMember.id);
         await replyWithNoticeCard(message, {
           title: 'لا يوجد رول خاص للسحب',
           subtitle: targetMember.displayName || targetMember.user.username,
@@ -2560,39 +2857,7 @@ function attachBotHandlers(client: Client): void {
     }
 
     const argsText = (grantMatch[1] || '').trim();
-    const mentionIdMatch =
-      argsText.match(/<@!?(\d{16,22})>/) || argsText.match(/\b(\d{16,22})\b/);
-    let targetMember: GuildMember | null = null;
-    let remainingAfterMember = '';
-
-    if (mentionIdMatch?.[1]) {
-      targetMember = await message.guild.members.fetch(mentionIdMatch[1]).catch(() => null);
-      remainingAfterMember = argsText.replace(mentionIdMatch[0], '').trim();
-    } else if (argsText) {
-      await message.guild.members.fetch({ time: 3000 }).catch(() => null);
-      const firstToken = argsText.split(/\s+/)[0]?.replace(/^@/, '').toLowerCase() || '';
-      const fullQ = argsText.replace(/^@/, '').trim().toLowerCase();
-      targetMember =
-        message.guild.members.cache.find(
-          (m) =>
-            !m.user.bot &&
-            (m.user.username.toLowerCase() === firstToken ||
-              m.displayName.toLowerCase() === firstToken ||
-              (m.user.globalName ? m.user.globalName.toLowerCase() === firstToken : false)),
-        ) ??
-        message.guild.members.cache.find(
-          (m) =>
-            !m.user.bot &&
-            (m.user.username.toLowerCase() === fullQ ||
-              m.displayName.toLowerCase() === fullQ ||
-              (m.user.globalName ? m.user.globalName.toLowerCase() === fullQ : false)),
-        ) ??
-        null;
-      if (targetMember) {
-        const consumedPrefix = argsText.split(/\s+/)[0] || '';
-        remainingAfterMember = argsText.slice(consumedPrefix.length).trim();
-      }
-    } else {
+    if (!argsText) {
       await replyWithNoticeCard(message, {
         title: 'منشن العضو والمدة مطلوبان',
         subtitle: message.guild.name,
@@ -2603,11 +2868,15 @@ function attachBotHandlers(client: Client): void {
       return;
     }
 
+    const resolvedGrant = await resolveMemberFromPrefixArgs(message.guild, argsText);
+    const targetMember = resolvedGrant.member;
+    const remainingAfterMember = resolvedGrant.remaining;
+
     if (!targetMember) {
       await replyWithNoticeCard(message, {
-        title: 'تعذر العثور على العضو',
+        title: 'منشن العضو مطلوب',
         subtitle: message.guild.name,
-        message: 'لم يتم العثور على هذا العضو داخل السيرفر. جرّب منشن العضو مباشرة @الاسم متبوعاً بالمدة.',
+        message: 'يرجى منشن العضو مباشرة @الاسم أو كتابة الآيدي متبوعاً بالمدة، مثال: !رول @العضو 0',
         tone: 'error',
         avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
       });
@@ -2641,14 +2910,25 @@ function attachBotHandlers(client: Client): void {
 
     const existingOwned = await findOrRecoverPrivateRoleByOwner(message.guild, targetMember.id);
     if (existingOwned) {
+      await syncMemberProfileAcrossGuild(message.guild, targetMember, [
+        existingOwned.ownerDisplayName,
+        existingOwned.ownerUsername,
+      ]).catch(() => null);
+      const refreshedOwned =
+        findPrivateRoleById(message.guild.id, existingOwned.roleId) ?? existingOwned;
       const existingDiscordRole = await message.guild.roles
-        .fetch(existingOwned.roleId)
+        .fetch(refreshedOwned.roleId)
         .catch(() => null);
       if (existingDiscordRole) {
+        const liveTargetName = (
+          targetMember.displayName ||
+          targetMember.user.globalName ||
+          targetMember.user.username
+        ).trim();
         await replyWithNoticeCard(message, {
           title: 'عنده رول خاص بالفعل',
-          subtitle: targetMember.displayName || targetMember.user.username,
-          message: `العضو ${targetMember.displayName} يمتلك رولاً خاصاً بالفعل:\n«${existingOwned.name}»\nاسحب روله أولاً أو استخدم أمر النقل.`,
+          subtitle: liveTargetName,
+          message: `العضو ${liveTargetName} يمتلك رولاً خاصاً بالفعل:\n«${refreshedOwned.name}»\nاسحب روله أولاً أو استخدم أمر النقل.`,
           tone: 'warning',
           avatarUrl: targetMember.user.displayAvatarURL({ extension: 'png', size: 128 }),
         });
@@ -2779,7 +3059,7 @@ function attachBotHandlers(client: Client): void {
     }
   });
 
-  // Auto-update card when a member is given or removed from a tracked Private Role
+  // Auto-update card when a member's roles, server display name, or avatar change
   client.on('guildMemberUpdate', async (oldMember, newMember) => {
     const oldSet = new Set(oldMember.roles.cache.keys());
     const newSet = new Set(newMember.roles.cache.keys());
@@ -2808,6 +3088,44 @@ function attachBotHandlers(client: Client): void {
       const synced = await syncPrivateRoleFromDiscord(newMember.guild, rid, syncOpts);
       if (synced) {
         await refreshTrackedRoleMessage(newMember.guild, synced);
+      }
+    }
+
+    if (
+      oldMember.displayName !== newMember.displayName ||
+      oldMember.nickname !== newMember.nickname ||
+      oldMember.avatar !== newMember.avatar ||
+      oldMember.user.username !== newMember.user.username ||
+      oldMember.user.globalName !== newMember.user.globalName
+    ) {
+      await syncMemberProfileAcrossGuild(newMember.guild, newMember, [
+        oldMember.displayName,
+        oldMember.nickname,
+        oldMember.user.globalName,
+        oldMember.user.username,
+      ]).catch(() => null);
+    }
+  });
+
+  // Propagate global Discord username / globalName / avatar changes to all tracked guilds
+  client.on('userUpdate', async (oldUser, newUser) => {
+    if (newUser.bot) return;
+    if (
+      oldUser.username === newUser.username &&
+      oldUser.globalName === newUser.globalName &&
+      oldUser.avatar === newUser.avatar
+    ) {
+      return;
+    }
+    for (const guild of client.guilds.cache.values()) {
+      const member = await guild.members
+        .fetch({ user: newUser.id, force: true })
+        .catch(() => guild.members.cache.get(newUser.id) ?? null);
+      if (member) {
+        await syncMemberProfileAcrossGuild(guild, member, [
+          oldUser.globalName,
+          oldUser.username,
+        ]).catch(() => null);
       }
     }
   });
@@ -3026,7 +3344,15 @@ function attachBotHandlers(client: Client): void {
                   });
                   return;
                 }
-                await targetMember.roles.remove(discordRole);
+                await targetMember.roles.remove(
+                  discordRole,
+                  buildVelorMemberGrantAuditReason(
+                    `Private VIP Role Member Removed via /سحب-رول by ${caller.user.username}`,
+                    callerOwned.ownerId,
+                    targetMember.id,
+                    callerOwned.expiresAt,
+                  ),
+                );
                 const synced =
                   (await syncPrivateRoleFromDiscord(guild, callerOwned.roleId, {
                     removedMemberId: targetMember.id,
@@ -3078,7 +3404,15 @@ function attachBotHandlers(client: Client): void {
                 });
                 return;
               }
-              await targetMember.roles.remove(discordRole);
+              await targetMember.roles.remove(
+                discordRole,
+                buildVelorMemberGrantAuditReason(
+                  `Private VIP Role Member Removed via /سحب-رول by ${caller.user.username}`,
+                  callerOwned.ownerId,
+                  targetMember.id,
+                  callerOwned.expiresAt,
+                ),
+              );
               const synced =
                 (await syncPrivateRoleFromDiscord(guild, callerOwned.roleId, {
                   removedMemberId: targetMember.id,
@@ -3097,7 +3431,7 @@ function attachBotHandlers(client: Client): void {
 
           const ownedRole = await findOrRecoverPrivateRoleByOwner(guild, targetUser.id);
           if (!ownedRole) {
-            const heldRole = findHeldNonOwnedPrivateRole(guild, targetUser.id);
+            const heldRole = await findHeldNonOwnedPrivateRole(guild, targetUser.id);
             await replyWithNoticeCard(interaction, {
               title: 'لا يوجد رول خاص للسحب',
               subtitle: targetMember?.displayName || targetUser.username,
@@ -3453,7 +3787,7 @@ function attachBotHandlers(client: Client): void {
             return;
           }
 
-          const ownerMember = await guild.members.fetch(ownerUser.id);
+          const ownerMember = await guild.members.fetch({ user: ownerUser.id, force: true });
           const providedName = (
             interaction.options.getString('الاسم') ?? interaction.options.getString('name')
           )?.trim();
@@ -3473,12 +3807,23 @@ function attachBotHandlers(client: Client): void {
 
           const existingOwned = await findOrRecoverPrivateRoleByOwner(guild, ownerUser.id);
           if (existingOwned) {
-            const existingDiscordRole = await guild.roles.fetch(existingOwned.roleId).catch(() => null);
+            await syncMemberProfileAcrossGuild(guild, ownerMember, [
+              existingOwned.ownerDisplayName,
+              existingOwned.ownerUsername,
+            ]).catch(() => null);
+            const refreshedOwned =
+              findPrivateRoleById(guild.id, existingOwned.roleId) ?? existingOwned;
+            const existingDiscordRole = await guild.roles.fetch(refreshedOwned.roleId).catch(() => null);
             if (existingDiscordRole) {
+              const liveOwnerName = (
+                ownerMember.displayName ||
+                ownerMember.user.globalName ||
+                ownerUser.username
+              ).trim();
               await replyWithNoticeCard(interaction, {
                 title: 'عنده رول خاص بالفعل',
-                subtitle: ownerMember.displayName || ownerUser.username,
-                message: `العضو ${ownerMember.displayName} يمتلك رولاً خاصاً بالفعل:\n«${existingOwned.name}»\nاسحب روله أولاً أو استخدم أمر النقل.`,
+                subtitle: liveOwnerName,
+                message: `العضو ${liveOwnerName} يمتلك رولاً خاصاً بالفعل:\n«${refreshedOwned.name}»\nاسحب روله أولاً أو استخدم أمر النقل.`,
                 tone: 'warning',
                 avatarUrl: ownerUser.displayAvatarURL({ extension: 'png', size: 128 }),
               });
@@ -3706,45 +4051,55 @@ function attachBotHandlers(client: Client): void {
           await interaction.deferReply();
           const targetUser = interaction.options.getUser('العضو');
           if (targetUser && targetUser.id !== interaction.user.id) {
+            const targetMember = await guild.members
+              .fetch({ user: targetUser.id, force: true })
+              .catch(() => null);
             const targetRole = await findOrRecoverPrivateRoleByOwner(guild, targetUser.id);
             if (!targetRole) {
+              const liveTargetName =
+                targetMember?.displayName || targetUser.globalName || targetUser.username;
               await replyWithNoticeCard(interaction, {
                 title: 'لا يوجد رول خاص',
-                subtitle: targetUser.globalName || targetUser.username,
-                message: `العضو ${targetUser.globalName || targetUser.username} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً في هذا السيرفر.`,
+                subtitle: liveTargetName,
+                message: `العضو ${liveTargetName} لا يمتلك رولاً خاصاً مسجلاً باسمه حالياً في هذا السيرفر.`,
                 tone: 'info',
                 avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 128 }),
               });
               return;
             }
-            await sendRoleCardReply(interaction, guild, targetRole, { viewOnly: true });
+            if (targetMember) {
+              await syncMemberProfileAcrossGuild(guild, targetMember, [
+                targetRole.ownerDisplayName,
+                targetRole.ownerUsername,
+              ]).catch(() => null);
+            }
+            const latestTargetRole = findPrivateRoleById(guild.id, targetRole.roleId) ?? targetRole;
+            await sendRoleCardReply(interaction, guild, latestTargetRole, { viewOnly: true });
             return;
           }
 
           const ownedRole = await findOrRecoverPrivateRoleByOwner(guild, interaction.user.id);
           if (!ownedRole) {
-            const held = findHeldNonOwnedPrivateRole(guild, interaction.user.id);
-            await replyWithNoticeCard(
-              interaction,
-              held
-                ? {
-                    title: 'التحكم لمالك الرول فقط',
-                    subtitle: held.name,
-                    message: `أنت تحمل رول ${held.name} المملوك لـ ${held.ownerDisplayName || held.ownerUsername}، لكن التحكم والتعديل مخصص لمالك الرول الأساسي فقط.`,
-                    tone: 'warning',
-                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-                  }
-                : {
-                    title: 'ليس لديك رول خاص',
-                    subtitle: interaction.user.globalName || interaction.user.username,
-                    message: 'لا يوجد لديك رول خاص مسجل باسمك حالياً في هذا السيرفر. اطلب من صاحب رتبة المنح إنشاء رولك الخاص عبر !رول.',
-                    tone: 'info',
-                    avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
-                  },
-            );
+            await replyWithNoticeCard(interaction, {
+              title: 'ليس لديك رول خاص',
+              subtitle: interaction.user.globalName || interaction.user.username,
+              message: 'لا يوجد لديك رول خاص مسجل باسمك حالياً في هذا السيرفر.',
+              tone: 'info',
+              avatarUrl: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+            });
             return;
           }
-          await sendRoleCardReply(interaction, guild, ownedRole);
+          const selfMember = await guild.members
+            .fetch({ user: interaction.user.id, force: true })
+            .catch(() => null);
+          if (selfMember) {
+            await syncMemberProfileAcrossGuild(guild, selfMember, [
+              ownedRole.ownerDisplayName,
+              ownedRole.ownerUsername,
+            ]).catch(() => null);
+          }
+          const latestOwnedRole = findPrivateRoleById(guild.id, ownedRole.roleId) ?? ownedRole;
+          await sendRoleCardReply(interaction, guild, latestOwnedRole);
           return;
         }
       }
@@ -4471,7 +4826,15 @@ function attachBotHandlers(client: Client): void {
             return;
           }
 
-          await targetMember.roles.remove(discordRole);
+          await targetMember.roles.remove(
+            discordRole,
+            buildVelorMemberGrantAuditReason(
+              `Private VIP Role Member Removed by owner ${interaction.user.username}`,
+              record.ownerId,
+              targetMember.id,
+              record.expiresAt,
+            ),
+          );
           const synced =
             (await syncPrivateRoleFromDiscord(guild, roleId, {
               removedMemberId: targetMember.id,
@@ -4542,7 +4905,15 @@ function attachBotHandlers(client: Client): void {
           return;
         }
 
-        await targetMember.roles.add(discordRole);
+        await targetMember.roles.add(
+          discordRole,
+          buildVelorMemberGrantAuditReason(
+            `Private VIP Role Member Grant by owner ${interaction.user.username} to ${targetMember.user.username}`,
+            record.ownerId,
+            targetMember.id,
+            record.expiresAt,
+          ),
+        );
         const roleIconFromDiscord = discordRole.iconURL({ extension: 'png', size: 256 });
         const synced =
           (await syncPrivateRoleFromDiscord(guild, roleId, {
@@ -4659,7 +5030,15 @@ function attachBotHandlers(client: Client): void {
           return;
         }
 
-        await targetMember.roles.remove(discordRole);
+        await targetMember.roles.remove(
+          discordRole,
+          buildVelorMemberGrantAuditReason(
+            `Private VIP Role Member Removed by owner ${interaction.user.username}`,
+            record.ownerId,
+            targetMember.id,
+            record.expiresAt,
+          ),
+        );
         const synced =
           (await syncPrivateRoleFromDiscord(guild, roleId, {
             removedMemberId: targetMember.id,
