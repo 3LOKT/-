@@ -204,12 +204,12 @@ export function BotSettingsSection({
     }
     if (src === 'vault') {
       return (
-        <span className="text-[11px] font-medium text-[#8BB8FF]">
+        <span className="text-[11px] font-medium text-[#60a5fa]">
           محفوظ ومشفّر {extra ? `(${extra})` : ''}
         </span>
       );
     }
-    return <span className="text-[11px] text-[#64748B]">غير مضاف بعد</span>;
+    return <span className="text-[11px] text-[#9fb0cc]">غير مضاف بعد</span>;
   };
 
   const hasAnyVault =
@@ -219,14 +219,14 @@ export function BotSettingsSection({
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0F17] px-6 py-5">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm px-6 py-5">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#111827] text-[#8BB8FF]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-white/[0.1] bg-[#131d31] text-[#60a5fa]">
             <Cloud className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-[#F8FAFC]">
+              <h2 className="text-sm font-semibold text-white">
                 الحفظ السحابي الدائم لإعدادات السيرفرات والرولات (Firebase)
               </h2>
               {cloudUser && (
@@ -239,7 +239,7 @@ export function BotSettingsSection({
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+            <p className="mt-1 text-xs leading-relaxed text-[#9fb0cc]">
               {cloudUser
                 ? `يتم حفظ رتب المنح، الرولات الخاصة، وإعدادات الاستوديو تلقائياً على حساب (${cloudUser.email || cloudUser.displayName}) ولن تختفي عند إعادة تشغيل البوت.`
                 : 'سجّل بحساب جوجل مرة واحدة لحفظ إعدادات السيرفرات والرولات الخاصة و Client ID سحابياً واسترجاعها تلقائياً بعد أي إعادة تشغيل.'}
@@ -251,7 +251,7 @@ export function BotSettingsSection({
           <button
             type="button"
             onClick={() => void onCloudSignOut()}
-            className="rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25 whitespace-nowrap"
+            className="rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45 whitespace-nowrap"
           >
             فصل المزامنة السحابية
           </button>
@@ -259,7 +259,7 @@ export function BotSettingsSection({
           <button
             type="button"
             onClick={() => void onCloudSignIn()}
-            className="rounded-lg bg-[#4F8BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B78F5] whitespace-nowrap"
+            className="btn-cobalt-solid rounded-[8px] px-4 py-2 text-xs font-bold whitespace-nowrap"
           >
             تفعيل الحفظ السحابي (Google)
           </button>
@@ -267,17 +267,17 @@ export function BotSettingsSection({
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-5 xl:col-span-7">
+        <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-5 xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#111827] text-[#8BB8FF]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-white/[0.1] bg-[#131d31] text-[#60a5fa]">
                 <KeyRound className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#F8FAFC]">
+                <h2 className="text-base font-semibold text-white">
                   بيانات البوت والربط الدائم
                 </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                <p className="mt-1 text-xs leading-relaxed text-[#9fb0cc]">
                   القيم محفوظة ومشفّرة على الخادم؛ ولضمان بقائها حتى لو أُعيد بناء الحاوية بالكامل
                   أضفها أيضاً في <strong>Settings &gt; Secrets</strong>.
                 </p>
@@ -290,7 +290,7 @@ export function BotSettingsSection({
                   type="button"
                   onClick={() => void handleReconnectBot()}
                   disabled={reconnecting}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#111724] px-3 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25 disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45 disabled:opacity-50 whitespace-nowrap"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${reconnecting ? 'animate-spin' : ''}`} />
                   <span>إعادة اتصال</span>
@@ -303,7 +303,7 @@ export function BotSettingsSection({
                     href={state.bot.inviteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#111724] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-white/25 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 whitespace-nowrap shrink-0"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span>دعوة البوت للسيرفر</span>
@@ -311,7 +311,7 @@ export function BotSettingsSection({
                   <button
                     type="button"
                     onClick={() => void copyText('invite', state.bot.inviteUrl || '')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#111724] px-3 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45 whitespace-nowrap shrink-0"
                   >
                     {copiedKey === 'invite' ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -328,22 +328,22 @@ export function BotSettingsSection({
           {allSaved && !editingKeys ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-3.5">
-                  <div className="text-[11px] text-[#64748B]">Discord Client ID</div>
+                <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-3.5">
+                  <div className="text-[11px] text-[#9fb0cc]">Discord Client ID</div>
                   <div
                     dir="ltr"
-                    className="mt-1.5 truncate font-mono-tabular text-xs font-medium text-[#E2E8F0]"
+                    className="mt-1.5 truncate font-mono-tabular text-xs font-medium text-[#eaf0fa]"
                   >
                     {state.credentials.clientId}
                   </div>
                   <div className="mt-1.5">{renderSourceStatus(state.credentials.source.clientId)}</div>
                 </div>
 
-                <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-3.5">
-                  <div className="text-[11px] text-[#64748B]">Discord Client Secret</div>
+                <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-3.5">
+                  <div className="text-[11px] text-[#9fb0cc]">Discord Client Secret</div>
                   <div
                     dir="ltr"
-                    className="mt-1.5 font-mono-tabular text-xs font-medium text-[#E2E8F0]"
+                    className="mt-1.5 font-mono-tabular text-xs font-medium text-[#eaf0fa]"
                   >
                     ••••••••••••••••••••
                   </div>
@@ -352,11 +352,11 @@ export function BotSettingsSection({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-3.5">
-                  <div className="text-[11px] text-[#64748B]">Discord Bot Token</div>
+                <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-3.5">
+                  <div className="text-[11px] text-[#9fb0cc]">Discord Bot Token</div>
                   <div
                     dir="ltr"
-                    className="mt-1.5 truncate font-mono-tabular text-xs font-medium text-[#E2E8F0]"
+                    className="mt-1.5 truncate font-mono-tabular text-xs font-medium text-[#eaf0fa]"
                   >
                     {state.credentials.botTokenHint || '••••••••••••'}
                   </div>
@@ -372,7 +372,7 @@ export function BotSettingsSection({
               {state.bot.intents && (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div
-                    className={`rounded-lg border px-3 py-2 text-xs ${
+                    className={`rounded-[8px] border px-3 py-2 text-xs ${
                       state.bot.intents.messageContent
                         ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
                         : 'border-amber-500/35 bg-amber-950/25 text-amber-200'
@@ -388,7 +388,7 @@ export function BotSettingsSection({
                     </div>
                   </div>
                   <div
-                    className={`rounded-lg border px-3 py-2 text-xs ${
+                    className={`rounded-[8px] border px-3 py-2 text-xs ${
                       state.bot.intents.guildMembers
                         ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
                         : 'border-amber-500/35 bg-amber-950/25 text-amber-200'
@@ -405,7 +405,7 @@ export function BotSettingsSection({
               )}
 
               {state.bot.lastError && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
+                <div className="rounded-[8px] border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
                   تنبيه البوت: {state.bot.lastError}
                 </div>
               )}
@@ -425,7 +425,7 @@ export function BotSettingsSection({
                       type="button"
                       onClick={handleResetVault}
                       disabled={clearing}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:border-rose-500/40 hover:text-rose-200 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#9fb0cc] hover:border-rose-500/40 hover:text-rose-200 disabled:opacity-50"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span>مسح</span>
@@ -434,7 +434,7 @@ export function BotSettingsSection({
                   <button
                     type="button"
                     onClick={() => setEditingKeys(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     <span>تعديل المفاتيح</span>
@@ -446,7 +446,7 @@ export function BotSettingsSection({
             <form onSubmit={handleSaveCredentials} className="space-y-4">
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-[#CBD5E1]">Discord Client ID</label>
+                  <label className="text-xs font-medium text-[#eaf0fa]">Discord Client ID</label>
                   {renderSourceStatus(state.credentials.source.clientId)}
                 </div>
                 <input
@@ -455,13 +455,13 @@ export function BotSettingsSection({
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
                   placeholder="مثال: 123456789012345678"
-                  className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#4F8BFF]"
+                  className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#2e6ff2]"
                 />
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-[#CBD5E1]">
+                  <label className="text-xs font-medium text-[#eaf0fa]">
                     Discord Client Secret
                   </label>
                   {renderSourceStatus(state.credentials.source.clientSecret)}
@@ -477,13 +477,13 @@ export function BotSettingsSection({
                       ? 'محفوظ بالفعل — اتركه فارغاً للإبقاء على القيمة الحالية'
                       : 'أدخل Client Secret من بوابة ديسكورد'
                   }
-                  className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#4F8BFF]"
+                  className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#2e6ff2]"
                 />
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-[#CBD5E1]">Discord Bot Token</label>
+                  <label className="text-xs font-medium text-[#eaf0fa]">Discord Bot Token</label>
                   {renderSourceStatus(
                     state.credentials.source.botToken,
                     state.credentials.botTokenHint,
@@ -500,18 +500,18 @@ export function BotSettingsSection({
                       ? 'محفوظ بالفعل — اتركه فارغاً للإبقاء على التوكن الحالي'
                       : 'أدخل Bot Token من تبويب Bot في ديسكورد'
                   }
-                  className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#4F8BFF]"
+                  className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 font-mono-tabular text-xs text-white outline-none focus:border-[#2e6ff2]"
                 />
               </div>
 
               {state.bot.lastError && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
+                <div className="rounded-[8px] border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
                   ملاحظة اتصال البوت: {state.bot.lastError}
                 </div>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
+                <div className="flex items-center gap-2 text-[11px] text-[#9fb0cc]">
                   <Lock className="h-3.5 w-3.5" />
                   <span>الأسرار تبقى على الخادم ولا تُرسل للمتصفح أبداً</span>
                 </div>
@@ -521,7 +521,7 @@ export function BotSettingsSection({
                     <button
                       type="button"
                       onClick={() => setEditingKeys(false)}
-                      className="rounded-lg border border-white/[0.1] px-3.5 py-2 text-xs font-medium text-[#94A3B8] hover:text-white"
+                      className="rounded-[8px] border border-white/[0.1] px-3.5 py-2 text-xs font-medium text-[#9fb0cc] hover:text-white"
                     >
                       إلغاء
                     </button>
@@ -530,7 +530,7 @@ export function BotSettingsSection({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-lg bg-[#4F8BFF] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3B78F5] disabled:opacity-50 whitespace-nowrap"
+                    className="btn-cobalt-solid rounded-[8px] px-5 py-2 text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
                   >
                     {saving ? 'جاري الحفظ والتشغيل...' : 'حفظ وتشغيل البوت'}
                   </button>
@@ -539,8 +539,8 @@ export function BotSettingsSection({
             </form>
           )}
 
-          <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-4 space-y-3">
-            <div className="text-xs font-semibold text-[#E2E8F0]">
+          <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-4 space-y-3">
+            <div className="text-xs font-semibold text-[#eaf0fa]">
               أسماء المتغيرات في البيئة الدائمة (للتثبيت عند إعادة بناء الخادم)
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -556,9 +556,9 @@ export function BotSettingsSection({
                   key={item.key}
                   type="button"
                   onClick={() => void copyText(item.key, item.key)}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0B0F17] px-3 py-2 text-left transition-colors hover:border-white/25"
+                  className="flex items-center justify-between gap-2 rounded-[8px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm px-3 py-2 text-left transition-colors hover:border-[#2e6ff2]/45"
                 >
-                  <code dir="ltr" className="truncate font-mono-tabular text-[11px] text-[#CBD5E1]">
+                  <code dir="ltr" className="truncate font-mono-tabular text-[11px] text-[#eaf0fa]">
                     {item.key}
                   </code>
                   <span className="shrink-0 text-[10px]">
@@ -567,7 +567,7 @@ export function BotSettingsSection({
                     ) : item.active ? (
                       <span className="text-emerald-400">مفعل</span>
                     ) : (
-                      <Copy className="h-3.5 w-3.5 text-[#64748B]" />
+                      <Copy className="h-3.5 w-3.5 text-[#9fb0cc]" />
                     )}
                   </span>
                 </button>
@@ -577,26 +577,26 @@ export function BotSettingsSection({
         </section>
 
         <div className="space-y-6 xl:col-span-5">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
+          <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4">
             <div className="flex items-center gap-2.5">
-              <Shield className="h-4 w-4 text-[#8BB8FF]" />
-              <h3 className="text-sm font-semibold text-[#F8FAFC]">
+              <Shield className="h-4 w-4 text-[#60a5fa]" />
+              <h3 className="text-sm font-semibold text-white">
                 روابط إعادة التوجيه (OAuth2 Redirect)
               </h3>
             </div>
-            <p className="text-xs leading-relaxed text-[#94A3B8]">
+            <p className="text-xs leading-relaxed text-[#9fb0cc]">
               أضف هذا الرابط داخل تبويب <strong>OAuth2 &gt; Redirects</strong> في تطبيق ديسكورد،
               وفعّل خياري <strong>Message Content Intent</strong> و{' '}
               <strong>Server Members Intent</strong>.
             </p>
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.1] bg-[#06080D] px-3 py-2.5">
-              <code dir="ltr" className="truncate font-mono-tabular text-[11px] text-[#8BB8FF]">
+            <div className="flex items-center justify-between gap-2 rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2.5">
+              <code dir="ltr" className="truncate font-mono-tabular text-[11px] text-[#60a5fa]">
                 {callbackUrl}
               </code>
               <button
                 type="button"
                 onClick={() => void copyText('cb', callbackUrl)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#CBD5E1] hover:text-white shrink-0"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#eaf0fa] hover:text-white shrink-0"
               >
                 {copiedKey === 'cb' ? (
                   <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -608,11 +608,11 @@ export function BotSettingsSection({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
-            <h3 className="text-sm font-semibold text-[#F8FAFC]">
+          <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-white">
               النسخ الاحتياطي لإعدادات السيرفر والرولات
             </h3>
-            <p className="text-xs leading-relaxed text-[#94A3B8]">
+            <p className="text-xs leading-relaxed text-[#9fb0cc]">
               صدّر أو استورد إعدادات رتب المنح وقائمة الرولات الخاصة في ملف JSON احتياطي في أي
               وقت.
             </p>
@@ -620,7 +620,7 @@ export function BotSettingsSection({
               <a
                 href="/api/project/export.zip"
                 download="velor-vip-roles-bot.zip"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#4F8BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B78F5]"
+                className="inline-flex items-center gap-2 btn-cobalt-solid rounded-[8px] px-4 py-2 text-xs font-bold"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>تحميل المشروع كامل (ZIP)</span>
@@ -629,7 +629,7 @@ export function BotSettingsSection({
               <a
                 href="/api/backup/export"
                 download="vip-roles-backup.json"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>تصدير نسخة احتياطية</span>
@@ -638,7 +638,7 @@ export function BotSettingsSection({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>استيراد نسخة</span>
@@ -659,11 +659,11 @@ export function BotSettingsSection({
         </div>
       </div>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
+      <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2.5">
             <Radio className="h-4 w-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold text-[#F8FAFC]">
+            <h3 className="text-sm font-semibold text-white">
               تشغيل البوت 24/7 بدون انقطاع (استضافة مجانية)
             </h3>
           </div>
@@ -681,15 +681,15 @@ export function BotSettingsSection({
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-4 space-y-2.5">
-            <div className="text-xs font-semibold text-[#F8FAFC]">
+          <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-white">
               الطريقة المجانية الأسرع (رابط التطبيق المنشور + UptimeRobot)
             </div>
-            <ol className="list-decimal list-inside space-y-1.5 text-xs leading-relaxed text-[#94A3B8]">
+            <ol className="list-decimal list-inside space-y-1.5 text-xs leading-relaxed text-[#9fb0cc]">
               <li>
-                أضف <code className="font-mono-tabular text-[#CBD5E1]">DISCORD_CLIENT_ID</code> و{' '}
-                <code className="font-mono-tabular text-[#CBD5E1]">DISCORD_CLIENT_SECRET</code> و{' '}
-                <code className="font-mono-tabular text-[#CBD5E1]">DISCORD_BOT_TOKEN</code> في{' '}
+                أضف <code className="font-mono-tabular text-[#eaf0fa]">DISCORD_CLIENT_ID</code> و{' '}
+                <code className="font-mono-tabular text-[#eaf0fa]">DISCORD_CLIENT_SECRET</code> و{' '}
+                <code className="font-mono-tabular text-[#eaf0fa]">DISCORD_BOT_TOKEN</code> في{' '}
                 <strong>Settings &gt; Secrets</strong>.
               </li>
               <li>
@@ -702,7 +702,7 @@ export function BotSettingsSection({
                   href="https://uptimerobot.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#8BB8FF] hover:underline"
+                  className="text-[#60a5fa] hover:underline"
                 >
                   UptimeRobot.com
                 </a>{' '}
@@ -711,32 +711,32 @@ export function BotSettingsSection({
             </ol>
           </div>
 
-          <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-4 space-y-3 flex flex-col justify-between">
+          <div className="rounded-[10px] border border-white/[0.08] bg-[#090e18] p-4 space-y-3 flex flex-col justify-between">
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-[#F8FAFC]">
+              <div className="text-xs font-semibold text-white">
                 رابط فحص التشغيل التلقائي كل 5 دقائق (Keep-Alive URL)
               </div>
-              <p className="text-[11px] leading-relaxed text-[#94A3B8]">
+              <p className="text-[11px] leading-relaxed text-[#9fb0cc]">
                 ينبض الخادم داخلياً كل <strong>5 دقائق</strong> للتحقق من اتصال البوت وتنشيطه، كما
                 يدعم هذا الرابط طلبات <code className="font-mono-tabular">GET/HEAD</code> لاستقبال
                 النبض الخارجي كل 5 دقائق من UptimeRobot أو ملف{' '}
-                <code className="font-mono-tabular text-[#CBD5E1]">
+                <code className="font-mono-tabular text-[#eaf0fa]">
                   .github/workflows/keep-alive.yml
                 </code>{' '}
                 المرفق بالمشروع (بعد إضافة سر{' '}
-                <code className="font-mono-tabular text-[#CBD5E1]">KEEPALIVE_URL</code>). وملف{' '}
-                <code className="font-mono-tabular text-[#CBD5E1]">render.yaml</code> جاهز للرفع
+                <code className="font-mono-tabular text-[#eaf0fa]">KEEPALIVE_URL</code>). وملف{' '}
+                <code className="font-mono-tabular text-[#eaf0fa]">render.yaml</code> جاهز للرفع
                 المجاني على <strong>Render.com</strong>.
               </p>
             </div>
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.1] bg-[#0B0F17] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 rounded-[8px] border border-white/[0.1] bg-[#101521]/75 backdrop-blur-sm px-3 py-2.5">
               <code dir="ltr" className="truncate font-mono-tabular text-[11px] text-emerald-300">
                 {healthUrl}
               </code>
               <button
                 type="button"
                 onClick={() => void copyText('health', healthUrl)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#CBD5E1] hover:text-white shrink-0"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#eaf0fa] hover:text-white shrink-0"
               >
                 {copiedKey === 'health' ? (
                   <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -750,10 +750,10 @@ export function BotSettingsSection({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
+      <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4">
         <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-3">
-          <Terminal className="h-4 w-4 text-[#8BB8FF]" />
-          <h3 className="text-sm font-semibold text-[#F8FAFC]">مرجع أوامر البوت في السيرفر</h3>
+          <Terminal className="h-4 w-4 text-[#60a5fa]" />
+          <h3 className="text-sm font-semibold text-white">مرجع أوامر البوت في السيرفر</h3>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {[
@@ -812,15 +812,15 @@ export function BotSettingsSection({
           ].map((item) => (
             <div
               key={item.cmd}
-              className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-[#06080D] px-4 py-3"
+              className="flex items-center justify-between gap-4 rounded-[10px] border border-white/[0.06] bg-[#090e18] px-4 py-3"
             >
               <code
                 dir="ltr"
-                className="font-mono-tabular text-xs font-semibold text-[#8BB8FF] whitespace-nowrap shrink-0"
+                className="font-mono-tabular text-xs font-semibold text-[#60a5fa] whitespace-nowrap shrink-0"
               >
                 {item.cmd}
               </code>
-              <span className="text-xs text-[#CBD5E1] text-right">{item.desc}</span>
+              <span className="text-xs text-[#eaf0fa] text-right">{item.desc}</span>
             </div>
           ))}
         </div>

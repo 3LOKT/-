@@ -167,10 +167,10 @@ export function RoleCardStudio({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div>
-          <h2 className="text-lg font-semibold text-[#F8FAFC]">
-            معاينة أمر <span className="font-mono-tabular text-[#8BB8FF]">!رولي</span> التفاعلية
+          <h2 className="text-lg font-semibold text-white">
+            معاينة أمر <span className="font-mono-tabular text-[#60a5fa]">!رولي</span> التفاعلية
           </h2>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-[#9fb0cc]">
             {isSandbox
               ? 'وضع تجربة الاستوديو — أي تعديل يعيد توليد صورة البطاقة فوراً بنفس ستايل البوت داخل ديسكورد'
               : `متصل مباشرة بالرول في السيرفر · مالك الرول: @${role.ownerUsername}`}
@@ -180,7 +180,7 @@ export function RoleCardStudio({
           <a
             href={cardUrl}
             download={`vip-role-${role.roleId}.png`}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-white/25 hover:bg-[#161F30] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 hover:bg-[#131d31] whitespace-nowrap shrink-0"
           >
             <Download className="h-3.5 w-3.5" />
             <span>تحميل PNG</span>
@@ -188,20 +188,20 @@ export function RoleCardStudio({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/[0.09] bg-[#0B0F17] p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-3 text-sm text-[#94A3B8]">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#131A29] text-xs font-semibold text-[#E2E8F0]">
+      <div className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-5 sm:p-6">
+        <div className="mb-4 flex items-center gap-3 text-sm text-[#9fb0cc]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#131d31] text-xs font-semibold text-[#eaf0fa]">
             {role.ownerDisplayName.slice(0, 1)}
           </div>
-          <span className="font-medium text-[#E2E8F0]">{role.ownerDisplayName}</span>
+          <span className="font-medium text-[#eaf0fa]">{role.ownerDisplayName}</span>
           <span aria-hidden="true">·</span>
-          <code className="rounded bg-[#141C2B] px-2 py-0.5 font-mono-tabular text-xs text-[#8BB8FF]">
+          <code className="rounded bg-[#131d31] px-2 py-0.5 font-mono-tabular text-xs text-[#60a5fa]">
             !رولي
           </code>
         </div>
 
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#06080D]">
+          <div className="overflow-hidden rounded-[10px] border border-white/[0.1] bg-[#090e18]">
             <img
               src={cardUrl}
               alt={`بطاقة رول ${role.name}`}
@@ -218,9 +218,9 @@ export function RoleCardStudio({
                   setFeedback(null);
                   setActiveDialog('rename');
                 }}
-                className="inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[#171E2E] px-4 py-2 text-xs font-medium text-[#F1F5F9] transition-colors hover:border-white/25 hover:bg-[#1E273B] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-[#192234] px-4 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 hover:bg-[#212e45] whitespace-nowrap shrink-0"
               >
-                <PenLine className="h-3.5 w-3.5 text-[#CBD5E1]" />
+                <PenLine className="h-3.5 w-3.5 text-[#eaf0fa]" />
                 <span>تغيير اسم الرول</span>
               </button>
 
@@ -230,7 +230,7 @@ export function RoleCardStudio({
                   setFeedback(null);
                   setActiveDialog('color');
                 }}
-                className="inline-flex items-center gap-2 rounded-md bg-[#4F8BFF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3B78F5] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] bg-[#5865F2] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#4752C4] whitespace-nowrap shrink-0"
               >
                 <Palette className="h-3.5 w-3.5" />
                 <span>تغيير لون الرول</span>
@@ -242,9 +242,9 @@ export function RoleCardStudio({
                   setFeedback(null);
                   setActiveDialog('icon');
                 }}
-                className="inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[#171E2E] px-4 py-2 text-xs font-medium text-[#F1F5F9] transition-colors hover:border-white/25 hover:bg-[#1E273B] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-[#192234] px-4 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 hover:bg-[#212e45] whitespace-nowrap shrink-0"
               >
-                <ImageIcon className="h-3.5 w-3.5 text-[#CBD5E1]" />
+                <ImageIcon className="h-3.5 w-3.5 text-[#eaf0fa]" />
                 <span>تغيير صورة الرول</span>
               </button>
 
@@ -254,7 +254,7 @@ export function RoleCardStudio({
                   setFeedback(null);
                   setActiveDialog('give');
                 }}
-                className="inline-flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-600/20 px-4 py-2 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-600/30 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-600/20 px-4 py-2 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-600/30 whitespace-nowrap shrink-0"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 <span>إعطاء الرول لعضو</span>
@@ -268,9 +268,9 @@ export function RoleCardStudio({
                   setFeedback(null);
                   setActiveDialog('members');
                 }}
-                className="inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[#171E2E] px-4 py-2 text-xs font-medium text-[#F1F5F9] transition-colors hover:border-white/25 hover:bg-[#1E273B] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.12] bg-[#192234] px-4 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 hover:bg-[#212e45] whitespace-nowrap shrink-0"
               >
-                <Users className="h-3.5 w-3.5 text-[#CBD5E1]" />
+                <Users className="h-3.5 w-3.5 text-[#eaf0fa]" />
                 <span>عرض الأعضاء ({role.memberCount})</span>
               </button>
 
@@ -281,7 +281,7 @@ export function RoleCardStudio({
                   setSelectedRemoveId(removableMembers[0]?.id || '');
                   setActiveDialog('remove');
                 }}
-                className="inline-flex items-center gap-2 rounded-md border border-rose-500/30 bg-rose-600/20 px-4 py-2 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-600/30 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-rose-500/30 bg-rose-600/20 px-4 py-2 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-600/30 whitespace-nowrap shrink-0"
               >
                 <UserMinus className="h-3.5 w-3.5" />
                 <span>إزالة عضو</span>
@@ -294,10 +294,10 @@ export function RoleCardStudio({
       {feedback && (
         <div
           role="status"
-          className={`rounded-xl border px-4 py-3 text-sm ${
+          className={`rounded-[10px] border px-4 py-3 text-sm ${
             feedback.type === 'ok'
               ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-200'
-              : 'border-rose-500/30 bg-rose-950/30 text-rose-200'
+              : 'border-red-500/30 bg-rose-950/30 text-rose-200'
           }`}
         >
           {feedback.text}
@@ -310,9 +310,9 @@ export function RoleCardStudio({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#0B0F17] p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-[12px] border border-white/[0.12] bg-[#101521]/75 backdrop-blur-sm p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h3 className="text-base font-semibold text-[#F8FAFC]">
+              <h3 className="text-base font-semibold text-white">
                 {activeDialog === 'rename' && 'تغيير اسم الرول الخاص'}
                 {activeDialog === 'color' && 'تغيير لون الرول (هيكس أو اسم عربي)'}
                 {activeDialog === 'icon' && 'تغيير صورة الرول'}
@@ -323,7 +323,7 @@ export function RoleCardStudio({
               <button
                 type="button"
                 onClick={() => setActiveDialog(null)}
-                className="rounded-lg p-1.5 text-[#94A3B8] transition-colors hover:bg-white/[0.06] hover:text-white"
+                className="rounded-[8px] p-1.5 text-[#9fb0cc] transition-colors hover:bg-white/[0.06] hover:text-white"
                 aria-label="إغلاق"
               >
                 <X className="h-4 w-4" />
@@ -339,7 +339,7 @@ export function RoleCardStudio({
                 className="space-y-4"
               >
                 <div>
-                  <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+                  <label className="mb-2 block text-xs font-medium text-[#eaf0fa]">
                     اسم الرول الجديد
                   </label>
                   <input
@@ -348,7 +348,7 @@ export function RoleCardStudio({
                     onChange={(e) => setNameInput(e.target.value)}
                     maxLength={80}
                     required
-                    className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#4F8BFF]"
+                    className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#2e6ff2]"
                     placeholder="مثال: VIP · النخبة الملكية"
                   />
                 </div>
@@ -356,14 +356,14 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-[#4F8BFF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B78F5] disabled:opacity-50"
+                    className="btn-cobalt-solid rounded-[8px] px-5 py-2 text-xs font-semibold disabled:opacity-50"
                   >
                     {submitting ? 'جاري الحفظ...' : 'حفظ وتحديث الصورة'}
                   </button>
@@ -383,7 +383,7 @@ export function RoleCardStudio({
                 className="space-y-4"
               >
                 <div>
-                  <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+                  <label className="mb-2 block text-xs font-medium text-[#eaf0fa]">
                     أدخل كود هيكس أو وصفاً عربياً (مثل: أبيض مزرق، أحمر مسود لامع، أو أحمر وأبيض)
                   </label>
                   <input
@@ -391,16 +391,16 @@ export function RoleCardStudio({
                     value={colorInput}
                     onChange={(e) => setColorInput(e.target.value)}
                     required
-                    className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#4F8BFF]"
-                    placeholder="مثال: #4F8BFF أو أبيض مزرق أو أحمر مسود لامع"
+                    className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#2e6ff2]"
+                    placeholder="مثال: #2e6ff2 أو أبيض مزرق أو أحمر مسود لامع"
                   />
-                  <p className="mt-1.5 text-xs text-[#64748B]">
+                  <p className="mt-1.5 text-xs text-[#9fb0cc]">
                     {supportsDualColor || isSandbox
                       ? 'دعم اللونين مفعل: كتابة لونين (مثل أحمر وأبيض) تطبق تدرجاً ثنائياً على البطاقة والسيرفر.'
                       : 'هذا السيرفر لا يدعم اللونين المشتركة حالياً (بوستات غير كافية) — استخدم لوناً واحداً مثل: أبيض مزرق أو أحمر مسود لامع.'}
                   </p>
                   {!isSandbox && !supportsDualColor && colorPreview?.isDual && (
-                    <div className="mt-2.5 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-200">
+                    <div className="mt-2.5 rounded-[8px] border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-200">
                       ما يمديك تحط لونين لأن السيرفر ما يدعم ميزة اللونين المشتركة أو ما عنده بوستات
                       كافية حالياً. اكتب لوناً واحداً فقط (مثل: أبيض مزرق أو أحمر مسود لامع).
                     </div>
@@ -408,7 +408,7 @@ export function RoleCardStudio({
                 </div>
 
                 {colorPreview && (
-                  <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#06080D] px-4 py-3">
+                  <div className="flex items-center justify-between rounded-[10px] border border-white/[0.08] bg-[#090e18] px-4 py-3">
                     <div className="flex items-center gap-3">
                       <span
                         className="h-6 w-6 rounded-full border border-white/30"
@@ -418,12 +418,12 @@ export function RoleCardStudio({
                             : colorPreview.primaryHex,
                         }}
                       />
-                      <span className="text-sm text-[#E2E8F0]">
+                      <span className="text-sm text-[#eaf0fa]">
                         {colorPreview.valid ? colorPreview.labelAr : colorPreview.error}
                       </span>
                     </div>
                     {colorPreview.valid && (
-                      <span className="font-mono-tabular text-xs text-[#94A3B8]">
+                      <span className="font-mono-tabular text-xs text-[#9fb0cc]">
                         {colorPreview.primaryHex}
                         {colorPreview.secondaryHex ? ` / ${colorPreview.secondaryHex}` : ''}
                       </span>
@@ -437,7 +437,7 @@ export function RoleCardStudio({
                       key={preset.value}
                       type="button"
                       onClick={() => setColorInput(preset.value)}
-                      className="rounded-md border border-white/[0.08] bg-[#111724] px-2.5 py-1 text-xs text-[#CBD5E1] transition-colors hover:border-[#4F8BFF]/50 hover:text-white"
+                      className="rounded-[8px] border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-xs text-[#eaf0fa] transition-colors hover:border-[#2e6ff2]/45 hover:text-white"
                     >
                       {preset.label}
                     </button>
@@ -448,7 +448,7 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إلغاء
                   </button>
@@ -459,7 +459,7 @@ export function RoleCardStudio({
                       (colorPreview !== null && !colorPreview.valid) ||
                       (!isSandbox && !supportsDualColor && Boolean(colorPreview?.isDual))
                     }
-                    className="rounded-lg bg-[#4F8BFF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B78F5] disabled:opacity-50"
+                    className="btn-cobalt-solid rounded-[8px] px-5 py-2 text-xs font-semibold disabled:opacity-50"
                   >
                     {submitting ? 'جاري التحديث...' : 'تطبيق اللون'}
                   </button>
@@ -479,7 +479,7 @@ export function RoleCardStudio({
                 className="space-y-4"
               >
                 <div className="space-y-2.5">
-                  <label className="block text-xs font-medium text-[#CBD5E1]">
+                  <label className="block text-xs font-medium text-[#eaf0fa]">
                     ارفع صورة مباشرة من جهازك (بدون رابط)
                   </label>
                   <input
@@ -493,16 +493,16 @@ export function RoleCardStudio({
                       e.target.value = '';
                     }}
                   />
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-white/[0.16] bg-[#06080D] p-3.5">
+                  <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-dashed border-white/[0.14] bg-[#090e18] p-3.5">
                     {iconInput ? (
                       <img
                         src={iconInput}
                         alt="معاينة صورة الرول"
-                        className="h-12 w-12 rounded-xl border border-white/20 object-cover shrink-0"
+                        className="h-12 w-12 rounded-[10px] border border-white/20 object-cover shrink-0"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-[#111724] text-[#8BB8FF] shrink-0">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.04] text-[#60a5fa] shrink-0">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     )}
@@ -511,16 +511,16 @@ export function RoleCardStudio({
                         type="button"
                         disabled={uploadingIcon}
                         onClick={() => iconFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#172136] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1E2B45] disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-[8px] border border-white/[0.14] bg-[#131d31] px-3.5 py-2 text-xs font-medium text-[#eaf0fa] transition-colors hover:bg-[#1a253d] disabled:opacity-50"
                       >
-                        <Upload className="h-3.5 w-3.5 text-[#8BB8FF]" />
+                        <Upload className="h-3.5 w-3.5 text-[#60a5fa]" />
                         <span>{uploadingIcon ? 'جاري الرفع...' : 'اختيار صورة من الجهاز'}</span>
                       </button>
                       {iconInput && (
                         <button
                           type="button"
                           onClick={() => setIconInput('')}
-                          className="rounded-lg border border-white/[0.1] px-3 py-2 text-xs text-[#94A3B8] hover:border-rose-500/40 hover:text-rose-200"
+                          className="rounded-[8px] border border-white/[0.1] px-3 py-2 text-xs text-[#9fb0cc] hover:border-rose-500/40 hover:text-rose-200"
                         >
                           إزالة الصورة
                         </button>
@@ -533,7 +533,7 @@ export function RoleCardStudio({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#94A3B8]">
+                  <label className="mb-1.5 block text-xs font-medium text-[#9fb0cc]">
                     أو أدخل رابط صورة (HTTPS اختياري) — اترك الكل فارغاً للعودة لشعار النجمة الفضية
                   </label>
                   <input
@@ -541,7 +541,7 @@ export function RoleCardStudio({
                     value={iconInput}
                     onChange={(e) => setIconInput(e.target.value)}
                     dir="ltr"
-                    className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2 font-mono-tabular text-xs text-white outline-none focus:border-[#4F8BFF]"
+                    className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2 font-mono-tabular text-xs text-white outline-none focus:border-[#2e6ff2]"
                     placeholder="/api/role-icons/... أو https://..."
                   />
                 </div>
@@ -550,14 +550,14 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || uploadingIcon}
-                    className="rounded-lg bg-[#4F8BFF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B78F5] disabled:opacity-50"
+                    className="btn-cobalt-solid rounded-[8px] px-5 py-2 text-xs font-semibold disabled:opacity-50"
                   >
                     {submitting ? 'جاري التحديث...' : 'حفظ الصورة'}
                   </button>
@@ -586,7 +586,7 @@ export function RoleCardStudio({
               >
                 {isSandbox ? (
                   <div>
-                    <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+                    <label className="mb-2 block text-xs font-medium text-[#eaf0fa]">
                       اسم العضو التجريبي لإضافته إلى الرول
                     </label>
                     <input
@@ -594,20 +594,20 @@ export function RoleCardStudio({
                       value={memberInput}
                       onChange={(e) => setMemberInput(e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#4F8BFF]"
+                      className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#2e6ff2]"
                       placeholder="مثال: خالد"
                     />
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+                    <label className="mb-2 block text-xs font-medium text-[#eaf0fa]">
                       اختر العضو من السيرفر
                     </label>
                     <select
                       value={selectedGiveMemberId}
                       onChange={(e) => setSelectedGiveMemberId(e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#4F8BFF]"
+                      className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#2e6ff2]"
                     >
                       <option value="">-- اختر عضواً --</option>
                       {serverMembers
@@ -624,14 +624,14 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    className="rounded-[8px] bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
                     {submitting ? 'جاري المنح...' : 'منح الرول'}
                   </button>
@@ -641,11 +641,11 @@ export function RoleCardStudio({
 
             {activeDialog === 'members' && (
               <div className="space-y-3">
-                <div className="max-h-72 divide-y divide-white/[0.06] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#06080D]">
+                <div className="max-h-72 divide-y divide-white/[0.06] overflow-y-auto rounded-[10px] border border-white/[0.08] bg-[#090e18]">
                   {role.members.map((m, idx) => (
                     <div key={m.id} className="flex items-center justify-between px-4 py-2.5">
                       <div className="flex items-center gap-3">
-                        <span className="font-mono-tabular text-xs text-[#64748B] w-5">
+                        <span className="font-mono-tabular text-xs text-[#9fb0cc] w-5">
                           {idx + 1}.
                         </span>
                         {m.avatarUrl ? (
@@ -656,21 +656,21 @@ export function RoleCardStudio({
                             referrerPolicy="no-referrer"
                           />
                         ) : (
-                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#151D2E] text-xs font-semibold text-[#CBD5E1]">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#131d31] text-xs font-semibold text-[#eaf0fa]">
                             {m.displayName.slice(0, 1)}
                           </div>
                         )}
                         <div>
-                          <div className="text-sm font-medium text-[#F1F5F9]">
+                          <div className="text-sm font-medium text-[#eaf0fa]">
                             {m.displayName}
                           </div>
-                          <div className="font-mono-tabular text-xs text-[#64748B]">
+                          <div className="font-mono-tabular text-xs text-[#9fb0cc]">
                             @{m.username}
                           </div>
                         </div>
                       </div>
                       {m.id === role.ownerId && (
-                        <span className="text-xs font-medium text-[#8BB8FF]">
+                        <span className="text-xs font-medium text-[#60a5fa]">
                           مالك الرول الرسمي
                         </span>
                       )}
@@ -681,7 +681,7 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إغلاق
                   </button>
@@ -702,19 +702,19 @@ export function RoleCardStudio({
                 className="space-y-4"
               >
                 {removableMembers.length === 0 ? (
-                  <p className="text-sm text-[#94A3B8]">
+                  <p className="text-sm text-[#9fb0cc]">
                     لا يوجد أعضاء آخرون غير مالك الرول لإزالتهم.
                   </p>
                 ) : (
                   <div>
-                    <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+                    <label className="mb-2 block text-xs font-medium text-[#eaf0fa]">
                       اختر العضو لإزالته من الرول (مالك الرول محمي)
                     </label>
                     <select
                       value={selectedRemoveId}
                       onChange={(e) => setSelectedRemoveId(e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#4F8BFF]"
+                      className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#2e6ff2]"
                     >
                       {removableMembers.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -728,7 +728,7 @@ export function RoleCardStudio({
                   <button
                     type="button"
                     onClick={() => setActiveDialog(null)}
-                    className="rounded-lg border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05]"
+                    className="rounded-[8px] border border-white/[0.1] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:bg-white/[0.05]"
                   >
                     إلغاء
                   </button>
@@ -736,7 +736,7 @@ export function RoleCardStudio({
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="rounded-lg bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                      className="rounded-[8px] bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                     >
                       {submitting ? 'جاري الإزالة...' : 'إزالة العضو'}
                     </button>

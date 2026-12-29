@@ -77,15 +77,15 @@ export function VoiceRoomsSection({
 
   if (!activeGuild) {
     return (
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-10 text-center space-y-3">
-        <Mic className="mx-auto h-8 w-8 text-[#8BB8FF]" />
-        <h2 className="text-base font-semibold text-[#F8FAFC]">
+      <div className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-10 text-center space-y-3">
+        <Mic className="mx-auto h-8 w-8 text-[#60a5fa]" />
+        <h2 className="text-base font-semibold text-white">
           السيرفر غير متصل حالياً
         </h2>
-        <p className="mx-auto max-w-md text-xs text-[#94A3B8]">
+        <p className="mx-auto max-w-md text-xs text-[#9fb0cc]">
           اربط البوت بالسيرفر أولاً لتفعيل قناة «اخترع رومك» — تُرسل بطاقة التفاصيل والتحكم والأزرار تلقائياً داخل كل روم يُنشأ.
         </p>
-        <div className="pt-4 max-w-3xl mx-auto overflow-hidden rounded-xl border border-white/[0.08]">
+        <div className="pt-4 max-w-3xl mx-auto overflow-hidden rounded-[10px] border border-white/[0.08]">
           <img
             src="/api/cards/voice-panel.png"
             alt="معاينة بطاقة الروم الصوتي التفاعلية"
@@ -182,31 +182,31 @@ export function VoiceRoomsSection({
   return (
     <div className="space-y-6">
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
-          <div className="text-xs text-[#94A3B8]">حالة النظام</div>
+        <div className="glass-panel rounded-[12px] border border-white/[0.08] px-5 py-4">
+          <div className="text-xs text-[#9fb0cc]">حالة النظام</div>
           <div
             className={`mt-2 text-base font-semibold ${
-              voiceConfig?.enabled ? 'text-emerald-400' : 'text-[#CBD5E1]'
+              voiceConfig?.enabled ? 'text-emerald-400' : 'text-[#eaf0fa]'
             }`}
           >
             {voiceConfig?.enabled ? 'مفعّل ويعمل' : 'جاهز للإعداد'}
           </div>
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
-          <div className="text-xs text-[#94A3B8]">قناة «اخترع رومك»</div>
-          <div className="mt-2 truncate text-base font-semibold text-[#F8FAFC]">
+        <div className="glass-panel rounded-[12px] border border-white/[0.08] px-5 py-4">
+          <div className="text-xs text-[#9fb0cc]">قناة «اخترع رومك»</div>
+          <div className="mt-2 truncate text-base font-semibold text-white">
             {hubChannelObj ? hubChannelObj.name : 'غير محددة'}
           </div>
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
-          <div className="text-xs text-[#94A3B8]">لوحة التحكم والتفاصيل</div>
-          <div className="mt-2 truncate text-base font-semibold text-[#8BB8FF]">
+        <div className="glass-panel rounded-[12px] border border-white/[0.08] px-5 py-4">
+          <div className="text-xs text-[#9fb0cc]">لوحة التحكم والتفاصيل</div>
+          <div className="mt-2 truncate text-base font-semibold text-[#60a5fa]">
             داخل كل روم تلقائياً
           </div>
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
-          <div className="text-xs text-[#94A3B8]">الرومات النشطة الآن</div>
-          <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#F8FAFC]">
+        <div className="glass-panel rounded-[12px] border border-white/[0.08] px-5 py-4">
+          <div className="text-xs text-[#9fb0cc]">الرومات النشطة الآن</div>
+          <div className="mt-2 font-mono-tabular text-2xl font-bold text-white">
             {activeRooms.length}
           </div>
         </div>
@@ -215,26 +215,26 @@ export function VoiceRoomsSection({
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <form
           onSubmit={handleSaveConfig}
-          className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-5 xl:col-span-5"
+          className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-5 xl:col-span-5"
         >
           <div className="border-b border-white/[0.08] pb-3.5">
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">
+            <h2 className="text-sm font-semibold text-white">
               إعدادات قناة الإنشاء التلقائي
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+            <p className="mt-1 text-xs leading-relaxed text-[#9fb0cc]">
               يُنشأ كل روم صوتي جديد أسفل قناة «اخترع رومك» مباشرة، وتُرسل داخله البطاقة المطوّرة مع صفّين من الأزرار المتقابلة وقائمتين منسدلتين مرتبتين بحيث يقع كل إجراء وضده تحته مباشرة — وتُحذف اللوحة القديمة وتُرسل من جديد أسفل الشات تلقائياً كل دقيقة.
             </p>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+              <label className="mb-1.5 block text-xs font-medium text-[#eaf0fa]">
                 الكاتجوري الحاضنة للرومات
               </label>
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3 py-2 text-xs text-[#F8FAFC] outline-none focus:border-[#4F8BFF]"
+                className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2 text-xs text-white outline-none focus:border-[#2e6ff2]"
               >
                 <option value="">إنشاء كاتجوري جديدة تلقائياً</option>
                 {categories.map((cat) => (
@@ -249,19 +249,19 @@ export function VoiceRoomsSection({
                   value={categoryName}
                   onChange={(e) => setCategoryName(e.target.value)}
                   placeholder="اسم الكاتجوري الجديدة"
-                  className="mt-2 w-full rounded-lg border border-white/[0.1] bg-[#06080D] px-3 py-2 text-xs text-[#E2E8F0] outline-none focus:border-[#4F8BFF]"
+                  className="mt-2 w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2 text-xs text-[#eaf0fa] outline-none focus:border-[#2e6ff2]"
                 />
               )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+              <label className="mb-1.5 block text-xs font-medium text-[#eaf0fa]">
                 قناة الإنشاء الصوتية (يدخلها العضو لإنشاء رومه)
               </label>
               <select
                 value={hubChannelId}
                 onChange={(e) => setHubChannelId(e.target.value)}
-                className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3 py-2 text-xs text-[#F8FAFC] outline-none focus:border-[#4F8BFF]"
+                className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2 text-xs text-white outline-none focus:border-[#2e6ff2]"
               >
                 <option value="">إنشاء قناة صوتية جديدة تلقائياً</option>
                 {voiceChannels.map((ch) => (
@@ -276,29 +276,29 @@ export function VoiceRoomsSection({
                   value={hubName}
                   onChange={(e) => setHubName(e.target.value)}
                   placeholder="مثال: اخترع رومك"
-                  className="mt-2 w-full rounded-lg border border-white/[0.1] bg-[#06080D] px-3 py-2 text-xs text-[#E2E8F0] outline-none focus:border-[#4F8BFF]"
+                  className="mt-2 w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2 text-xs text-[#eaf0fa] outline-none focus:border-[#2e6ff2]"
                 />
               )}
             </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="text-xs font-medium text-[#CBD5E1]">
+                <label className="text-xs font-medium text-[#eaf0fa]">
                   قالب اسم الروم الجديد
                 </label>
                 <div className="flex items-center gap-2 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setNameTemplate('روم {name}')}
-                    className="text-[#8BB8FF] hover:underline"
+                    className="text-[#60a5fa] hover:underline"
                   >
                     روم {'{name}'}
                   </button>
-                  <span className="text-[#475569]">|</span>
+                  <span className="text-[#64748b]">|</span>
                   <button
                     type="button"
                     onClick={() => setNameTemplate('room of {name}')}
-                    className="text-[#8BB8FF] hover:underline"
+                    className="text-[#60a5fa] hover:underline"
                   >
                     room of {'{name}'}
                   </button>
@@ -309,7 +309,7 @@ export function VoiceRoomsSection({
                 value={nameTemplate}
                 onChange={(e) => setNameTemplate(e.target.value)}
                 placeholder="روم {name} أو room of {name}"
-                className="w-full rounded-lg border border-white/[0.12] bg-[#06080D] px-3 py-2 text-xs text-[#F8FAFC] outline-none focus:border-[#4F8BFF]"
+                className="w-full rounded-[8px] border border-white/[0.1] bg-[#090e18] px-3 py-2 text-xs text-white outline-none focus:border-[#2e6ff2]"
               />
             </div>
 
@@ -318,9 +318,9 @@ export function VoiceRoomsSection({
                 type="checkbox"
                 checked={lockChatByDefault}
                 onChange={(e) => setLockChatByDefault(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#06080D] accent-[#4F8BFF]"
+                className="h-4 w-4 rounded border-white/20 bg-[#090e18] accent-[#2e6ff2]"
               />
-              <span className="text-xs text-[#CBD5E1]">
+              <span className="text-xs text-[#eaf0fa]">
                 قفل شات الروم الصوتي افتراضياً عند إنشاء روم جديد
               </span>
             </label>
@@ -331,7 +331,7 @@ export function VoiceRoomsSection({
               type="button"
               onClick={() => void handlePublishPanel()}
               disabled={publishing}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4F8BFF] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#3B78F5] disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 btn-cobalt-solid rounded-[8px] px-4 py-2.5 text-xs font-bold disabled:opacity-60"
             >
               {publishing ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -349,7 +349,7 @@ export function VoiceRoomsSection({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-[#111724] px-4 py-2 text-xs font-medium text-[#E2E8F0] hover:border-white/25 disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#eaf0fa] hover:border-[#2e6ff2]/45 disabled:opacity-60"
             >
               <Check className="h-3.5 w-3.5" />
               <span>{saving ? 'جاري الحفظ...' : 'حفظ الإعدادات فقط'}</span>
@@ -357,24 +357,24 @@ export function VoiceRoomsSection({
           </div>
         </form>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4 xl:col-span-7">
+        <div className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
             <div>
-              <h2 className="text-sm font-semibold text-[#F8FAFC]">
+              <h2 className="text-sm font-semibold text-white">
                 معاينة البطاقات المصورة
               </h2>
-              <p className="mt-0.5 text-xs text-[#94A3B8]">
+              <p className="mt-0.5 text-xs text-[#9fb0cc]">
                 نفس البطاقة الحية التي تُرسل وتتحدث تلقائياً داخل كل روم صوتي
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#06080D] p-1">
+            <div className="flex items-center gap-1 rounded-[8px] border border-white/[0.08] bg-[#090e18] p-1">
               <button
                 type="button"
                 onClick={() => setPreviewTab('voice-panel')}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   previewTab === 'voice-panel'
-                    ? 'bg-[#172136] text-white'
-                    : 'text-[#94A3B8] hover:text-white'
+                    ? 'bg-[#2e6ff2]/[0.16] text-[#60a5fa]'
+                    : 'text-[#9fb0cc] hover:text-white'
                 }`}
               >
                 بطاقة داخل الروم
@@ -382,10 +382,10 @@ export function VoiceRoomsSection({
               <button
                 type="button"
                 onClick={() => setPreviewTab('active-roles')}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   previewTab === 'active-roles'
-                    ? 'bg-[#172136] text-white'
-                    : 'text-[#94A3B8] hover:text-white'
+                    ? 'bg-[#2e6ff2]/[0.16] text-[#60a5fa]'
+                    : 'text-[#9fb0cc] hover:text-white'
                 }`}
               >
                 قائمة !الرولات النشطة
@@ -393,7 +393,7 @@ export function VoiceRoomsSection({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#06080D]">
+          <div className="overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#090e18]">
             <img
               key={`${previewTab}-${guildId}-${previewNonce}`}
               src={
@@ -412,28 +412,28 @@ export function VoiceRoomsSection({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
+      <section className="rounded-[12px] border border-white/[0.08] bg-[#101521]/75 backdrop-blur-sm p-6 space-y-4">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
           <div className="flex items-center gap-2.5">
-            <Volume2 className="h-4 w-4 text-[#8BB8FF]" />
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">
+            <Volume2 className="h-4 w-4 text-[#60a5fa]" />
+            <h2 className="text-sm font-semibold text-white">
               الرومات الصوتية المؤقتة النشطة
             </h2>
           </div>
-          <span className="font-mono-tabular text-xs text-[#94A3B8]">
+          <span className="font-mono-tabular text-xs text-[#9fb0cc]">
             {activeRooms.length} روم
           </span>
         </div>
 
         {activeRooms.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[#94A3B8]">
+          <div className="py-8 text-center text-xs text-[#9fb0cc]">
             لا توجد رومات صوتية مؤقتة مفتوحة حالياً — بمجرد دخول أي عضو قناة «اخترع رومك» سيظهر رومه هنا مع بطاقته الحية داخل الروم.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
-                <tr className="border-b border-white/[0.06] text-[#64748B]">
+                <tr className="border-b border-white/[0.06] text-[#9fb0cc]">
                   <th className="pb-2.5 font-medium">اسم الروم</th>
                   <th className="pb-2.5 font-medium">المالك</th>
                   <th className="pb-2.5 font-medium">المدة</th>
@@ -446,17 +446,17 @@ export function VoiceRoomsSection({
               <tbody className="divide-y divide-white/[0.05]">
                 {activeRooms.map((room) => (
                   <tr key={room.channelId} className="hover:bg-white/[0.02]">
-                    <td className="py-3 font-semibold text-[#F8FAFC]">{room.name}</td>
-                    <td className="py-3 text-[#CBD5E1]">
+                    <td className="py-3 font-semibold text-white">{room.name}</td>
+                    <td className="py-3 text-[#eaf0fa]">
                       {membersMap.get(room.ownerId) || room.ownerId}
                     </td>
-                    <td className="py-3 text-[#8BB8FF]">
+                    <td className="py-3 text-[#60a5fa]">
                       {formatElapsedClient(room.createdAt)}
                     </td>
-                    <td className="py-3 font-mono-tabular text-[#94A3B8]">
+                    <td className="py-3 font-mono-tabular text-[#9fb0cc]">
                       {room.userLimit === 0 ? 'مفتوح' : room.userLimit}
                     </td>
-                    <td className="py-3 text-[#CBD5E1]">
+                    <td className="py-3 text-[#eaf0fa]">
                       {[
                         room.locked ? 'مقفول' : 'مفتوح',
                         room.hidden ? 'مخفي' : 'ظاهر',
@@ -465,7 +465,7 @@ export function VoiceRoomsSection({
                         .filter(Boolean)
                         .join(' · ')}
                     </td>
-                    <td className="py-3 font-mono-tabular text-[#94A3B8]">
+                    <td className="py-3 font-mono-tabular text-[#9fb0cc]">
                       {room.blacklistUserIds.length}
                     </td>
                     <td className="py-3 text-left">
@@ -473,7 +473,7 @@ export function VoiceRoomsSection({
                         type="button"
                         onClick={() => void handleDeleteRoom(room.channelId)}
                         disabled={deletingId === room.channelId}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-950/40 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-[8px] border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-950/40 disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>{deletingId === room.channelId ? 'جاري الحذف...' : 'حذف'}</span>

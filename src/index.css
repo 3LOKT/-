@@ -4,23 +4,43 @@
 
 @layer base {
   :root {
-    --font-arabic: "Tajawal", system-ui, sans-serif;
-    --font-display: "Outfit", "Tajawal", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --bg: #07090e;
+    --sidebar-bg: #090d16;
+    --card-bg: rgba(16, 21, 33, 0.7);
+    --inset-bg: #090e18;
+    --ink: #eaf0fa;
+    --ink-muted: rgba(234, 240, 250, 0.65);
+    --accent: #2e6ff2;
+    --accent-light: #60a5fa;
+    --accent-glow: rgba(46, 111, 242, 0.25);
+    --border-line: rgba(255, 255, 255, 0.08);
+    --font-display: "Changa", "IBM Plex Sans Arabic", sans-serif;
+    --font-body: "IBM Plex Sans Arabic", system-ui, sans-serif;
+    --font-mono: "Space Mono", ui-monospace, monospace;
   }
 
   html {
-    font-family: var(--font-arabic);
-    background-color: #06080d;
-    color: #e6ecf5;
+    font-family: var(--font-body);
+    background-color: var(--bg);
+    color: var(--ink);
     color-scheme: dark;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #06080d;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(circle at 100% 0%, rgba(46, 111, 242, 0.08) 0%, transparent 40%),
+      radial-gradient(circle at 0% 100%, rgba(245, 158, 11, 0.05) 0%, transparent 40%);
+    background-attachment: fixed;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: #ffffff;
   }
 }
 
@@ -37,17 +57,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+.btn-cobalt-solid {
+  background-color: #2e6ff2;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  box-shadow: 0 4px 18px rgba(46, 111, 242, 0.25);
+}
+
+.btn-cobalt-solid:hover {
+  background-color: #245fd6;
+}
+
+.glass-panel {
+  background: rgba(16, 21, 33, 0.7);
+  backdrop-filter: blur(8px);
+}
+
+.alert-amber-banner {
+  background: linear-gradient(270deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.04) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #06080d;
+  background: #07090e;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
-  border-radius: 3px;
+  background: rgba(46, 111, 242, 0.28);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(46, 111, 242, 0.5);
 }
