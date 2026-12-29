@@ -181,7 +181,6 @@ export function VoiceRoomsSection({
 
   return (
     <div className="space-y-6">
-      {/* KPI Summary Strip */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
           <div className="text-xs text-[#94A3B8]">حالة النظام</div>
@@ -213,7 +212,6 @@ export function VoiceRoomsSection({
         </div>
       </section>
 
-      {/* Main Split: Setup Controls + Live Card Preview */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <form
           onSubmit={handleSaveConfig}
@@ -359,7 +357,6 @@ export function VoiceRoomsSection({
           </div>
         </form>
 
-        {/* Live Card Preview Panel */}
         <div className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
             <div>
@@ -415,7 +412,6 @@ export function VoiceRoomsSection({
         </div>
       </section>
 
-      {/* Active Temp Voice Rooms List */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
           <div className="flex items-center gap-2.5">

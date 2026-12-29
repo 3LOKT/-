@@ -151,7 +151,6 @@ export function clearVaultCredentials(): CredentialStatusDto {
       fs.unlinkSync(VAULT_FILE);
     }
   } catch {
-    // Ignore cleanup errors
   }
   return getCredentialStatus();
 }

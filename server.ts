@@ -139,12 +139,10 @@ function getGuildIconUrl(guild: DiscordUserGuild): string | null {
 function buildBotInviteUrl(): string | null {
   const clientId = getEffectiveBotCredentials().clientId || getBotStatus().botId;
   if (!clientId) return null;
-  // Permissions include ManageChannels, Connect, Speak, MuteMembers, MoveMembers for Join-to-Create voice rooms
   const permissions = '2440154128';
   return `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(clientId)}&permissions=${permissions}&integration_type=0&scope=bot%20applications.commands`;
 }
 
-// 1. OAuth Endpoints
 app.get('/api/auth/url', (_req, res) => {
   const { clientId } = getEffectiveBotCredentials();
   if (!clientId) {
@@ -266,7 +264,6 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-// 2. Dashboard State & Live Discord Guilds/Roles Sync
 app.get('/api/dashboard/state', async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getOAuthSession(sid);
@@ -277,7 +274,6 @@ app.get('/api/dashboard/state', async (req, res) => {
   const creds = getEffectiveBotCredentials();
   const oauthConfigured = Boolean(creds.clientId && creds.clientSecret);
 
-  // Build available guilds list (from user's admin guilds + bot guilds)
   const guildMap = new Map<
     string,
     {
@@ -304,8 +300,6 @@ app.get('/api/dashboard/state', async (req, res) => {
       });
     }
   } else if (botClient?.isReady()) {
-    // Also expose bot's guilds count metadata without leaking private server details until signed in
-    // If OAuth is not configured yet but bot token IS configured, expose bot guilds for direct setup
     if (!oauthConfigured) {
       for (const liveGuild of botClient.guilds.cache.values()) {
         guildMap.set(liveGuild.id, {
@@ -995,12 +989,12 @@ app.delete('/api/guilds/:guildId/roles', async (req, res) => {
   try {
     const result = await deleteAllServerRoles(
       liveGuild,
-      'All deletable server roles wiped via Dashboard (settings preserved)',
+      'All private VIP roles deleted via Dashboard (other server roles preserved)',
     );
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'تعذر حذف رولات السيرفر.',
+      error: err instanceof Error ? err.message : 'تعذر حذف الرولات الخاصة.',
     });
   }
 });
@@ -1035,7 +1029,6 @@ app.delete('/api/guilds/:guildId/roles/:roleId', async (req, res) => {
   }
 });
 
-// 2b. Join-to-Create Temp Voice Rooms & Control Panel Endpoints
 app.get('/api/guilds/:guildId/voice-config', (req, res) => {
   const guildId = req.params['guildId'];
   const cfg = getOrCreateGuildConfig(guildId);
@@ -1141,7 +1134,6 @@ app.delete('/api/guilds/:guildId/voice-rooms/:channelId', async (req, res) => {
   }
 });
 
-// 3. Sandbox Card Studio & !رولي Simulator Endpoints
 app.post('/api/sandbox/role', (req, res) => {
   if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin)) {
     res.status(403).json({ error: 'Forbidden origin' });
@@ -1215,7 +1207,6 @@ app.post('/api/sandbox/role', (req, res) => {
   res.json({ ok: true, role: saved });
 });
 
-// 4. Persistent Bot Credentials & Backup Endpoints
 app.get('/api/bot/credentials', (_req, res) => {
   res.json({
     credentials: getCredentialStatus(),
@@ -1426,7 +1417,6 @@ app.post('/api/backup/import', (req, res) => {
   res.json({ ok: true });
 });
 
-// 5. Direct Image Upload & Local Serving (no external URL required)
 app.post('/api/uploads/role-icon', (req, res) => {
   if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin)) {
     res.status(403).json({ error: 'Forbidden origin' });
@@ -1460,14 +1450,12 @@ app.get('/api/role-icons/:filename', (req, res) => {
   res.sendFile(info.filePath);
 });
 
-// 6. Live Color Parser Preview Endpoint
 app.post('/api/color/parse', (req, res) => {
   const { input } = req.body as { input?: string };
   const parsed = parseRoleColorInput(typeof input === 'string' ? input : '');
   res.json(parsed);
 });
 
-// 7. Dynamic Role Card & Live Voice Room PNG Image Endpoints
 app.get('/api/cards/voice-panel.png', async (req, res) => {
   const guildId = typeof req.query['guildId'] === 'string' ? req.query['guildId'] : null;
   const botClient = getBotClient();
@@ -1707,7 +1695,6 @@ function renderBotOnlyStatusHtml(): string {
 </html>`;
 }
 
-// 8. 24/7 Keep-Alive & Uptime Monitor Health Endpoint (supports GET & HEAD)
 app.all('/api/health', (req, res) => {
   ensureBotConnected();
   const status = getBotStatus();
@@ -1745,7 +1732,6 @@ async function startServer() {
       : `Starting VELOR Server + Bot in FULL mode (token configured: ${Boolean(creds.botToken)})...`,
   );
 
-  // Start Discord bot in background if DISCORD_BOT_TOKEN is configured
   void startDiscordBot();
 
   if (isBotOnlyMode) {

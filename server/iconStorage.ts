@@ -17,7 +17,6 @@ type DetectedImageType = {
 export function detectImageFormat(buf: Buffer): DetectedImageType | null {
   if (!buf || buf.byteLength < 12) return null;
 
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buf[0] === 0x89 &&
     buf[1] === 0x50 &&
@@ -31,18 +30,15 @@ export function detectImageFormat(buf: Buffer): DetectedImageType | null {
     return { ext: 'png', mime: 'image/png' };
   }
 
-  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return { ext: 'jpg', mime: 'image/jpeg' };
   }
 
-  // GIF87a or GIF89a
   const header6 = buf.subarray(0, 6).toString('ascii');
   if (header6 === 'GIF87a' || header6 === 'GIF89a') {
     return { ext: 'gif', mime: 'image/gif' };
   }
 
-  // WEBP: RIFF....WEBP
   const riff = buf.subarray(0, 4).toString('ascii');
   const webp = buf.subarray(8, 12).toString('ascii');
   if (riff === 'RIFF' && webp === 'WEBP') {

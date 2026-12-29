@@ -89,7 +89,9 @@ export function ServerRolesSection({
     return true;
   });
 
-  const deletableRolesCount = activeGuild.serverRoles.filter((r) => !r.managed).length;
+  const deletablePrivateRolesCount = activeGuild.serverRoles.filter(
+    (r) => Boolean(activeGuild.config.privateRoles[r.id]) && !r.managed,
+  ).length;
 
   const addTransferUser = (uid: string) => {
     if (!uid || transferAllowedUserIds.includes(uid)) return;
@@ -105,7 +107,6 @@ export function ServerRolesSection({
 
   return (
     <div className="space-y-6">
-      {/* Granter Role, Transfer Allowlist & Name Filter Panel */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
           <div>
@@ -285,7 +286,6 @@ export function ServerRolesSection({
         </form>
       </section>
 
-      {/* Live Synced Server Roles Table */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#06080D] p-1">
@@ -323,11 +323,11 @@ export function ServerRolesSection({
             <button
               type="button"
               onClick={() => setConfirmWipeOpen(true)}
-              disabled={wipingRoles || deletableRolesCount === 0}
+              disabled={wipingRoles || deletablePrivateRolesCount === 0}
               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/30 px-3.5 py-2 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-900/45 disabled:opacity-45 whitespace-nowrap"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>حذف كل رولات السيرفر</span>
+              <span>حذف الرولات الخاصة</span>
             </button>
           </div>
         </div>
@@ -394,7 +394,9 @@ export function ServerRolesSection({
                           <span className="text-[#475569]">—</span>
                         )}
 
-                        {!sr.managed &&
+                        {isPrivate &&
+                          !sr.managed &&
+                          !isGranter &&
                           (confirmingSingle ? (
                             <span className="inline-flex items-center gap-1.5">
                               <button
@@ -419,7 +421,7 @@ export function ServerRolesSection({
                             <button
                               type="button"
                               onClick={() => setConfirmSingleRoleId(sr.id)}
-                              title="حذف هذا الرول من السيرفر"
+                              title="حذف هذا الرول الخاص"
                               className="rounded p-1 text-[#64748B] transition-colors hover:bg-rose-500/15 hover:text-rose-300"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -442,7 +444,6 @@ export function ServerRolesSection({
         </div>
       </section>
 
-      {/* Wipe All Server Roles Confirmation Modal */}
       {confirmWipeOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
@@ -454,7 +455,7 @@ export function ServerRolesSection({
               <div className="flex items-center gap-2.5 text-rose-300">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
                 <h3 className="text-base font-semibold text-[#F8FAFC]">
-                  تأكيد حذف كل رولات السيرفر
+                  تأكيد حذف جميع الرولات الخاصة
                 </h3>
               </div>
               <button
@@ -467,14 +468,14 @@ export function ServerRolesSection({
             </div>
 
             <p className="text-xs leading-relaxed text-[#CBD5E1]">
-              سيتم حذف جميع الرولات القابلة للحذف من سيرفر{' '}
-              <strong className="text-white">{activeGuild.config.guildName}</strong> ({deletableRolesCount}{' '}
-              رول)، مع الإبقاء التام على كافة إعداداتك المحفوظة (فلتر الأسماء، أمر العرض، قائمة
-              النقل، وبيانات البوت).
+              سيتم حذف جميع الرولات الخاصة فقط من سيرفر{' '}
+              <strong className="text-white">{activeGuild.config.guildName}</strong> ({deletablePrivateRolesCount}{' '}
+              رول خاص)، ولن يتم حذف أي رولات أخرى في السيرفر مع الإبقاء التام على كافة إعداداتك
+              المحفوظة.
             </p>
             <p className="text-[11px] text-[#94A3B8]">
-              ملاحظة: رولات البوتات والتكاملات والرتب الأعلى من رتبة البوت لا يمكن حذفها من ديسكورد
-              تلقائياً وسيتم تخطيها بأمان.
+              ملاحظة: رولات السيرفر العادية ورتب الإدارة والرتب الأعلى من البوت لن تتأثر نهائياً
+              وسيتم الإبقاء عليها كما هي.
             </p>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -495,7 +496,7 @@ export function ServerRolesSection({
                 }}
                 className="rounded-lg bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
               >
-                {wipingRoles ? 'جاري حذف الرولات...' : 'نعم، احذف كل الرولات'}
+                {wipingRoles ? 'جاري حذف الرولات الخاصة...' : 'نعم، احذف الرولات الخاصة'}
               </button>
             </div>
           </div>

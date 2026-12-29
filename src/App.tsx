@@ -77,7 +77,6 @@ export default function App() {
   const [wipingRoles, setWipingRoles] = useState(false);
   const syncedConfigGuildIdRef = useRef<string | null>(null);
 
-  // Create / Link Private Role Modal State
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createMode, setCreateMode] = useState<'new' | 'existing'>('new');
   const [newRoleName, setNewRoleName] = useState('');
@@ -91,7 +90,6 @@ export default function App() {
   const [creatingRole, setCreatingRole] = useState(false);
   const createIconInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sandbox Owner Editor State
   const [sandboxOwnerDisplay, setSandboxOwnerDisplay] = useState('');
   const [sandboxOwnerUser, setSandboxOwnerUser] = useState('');
 
@@ -283,7 +281,6 @@ export default function App() {
           setNewRoleColorPreview((await res.json()) as ParsedColorResult);
         }
       } catch {
-        // Ignore transient color preview error
       }
     }, 150);
     return () => window.clearTimeout(timer);
@@ -320,7 +317,6 @@ export default function App() {
             if (st.connected) void fetchState();
           }
         } catch {
-          // Ignore transient status error
         }
       }, 500);
     } catch (err) {
@@ -522,16 +518,16 @@ export default function App() {
         skippedCount?: number;
         error?: string;
       };
-      if (!res.ok) throw new Error(data.error || 'تعذر حذف رولات السيرفر');
+      if (!res.ok) throw new Error(data.error || 'تعذر حذف الرولات الخاصة');
       setSelectedRoleId(null);
       setNotice(
         data.skippedCount && data.skippedCount > 0
-          ? `تم حذف ${data.deletedCount ?? 0} رول بنجاح مع الإبقاء على كافة الإعدادات (تم تخطي ${data.skippedCount} رول محمي/تلقائي).`
-          : `تم حذف ${data.deletedCount ?? 0} رول بنجاح مع الإبقاء على كافة الإعدادات المحفوظة.`,
+          ? `تم حذف ${data.deletedCount ?? 0} رول خاص فقط بنجاح دون المساس برولات السيرفر الأخرى، مع الإبقاء على كافة الإعدادات (تم تخطي ${data.skippedCount} رول خاص أعلى من البوت).`
+          : `تم حذف ${data.deletedCount ?? 0} رول خاص فقط بنجاح دون المساس برولات السيرفر الأخرى، مع الإبقاء على كافة الإعدادات المحفوظة.`,
       );
       await fetchState();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل حذف رولات السيرفر');
+      setError(err instanceof Error ? err.message : 'فشل حذف الرولات الخاصة');
     } finally {
       setWipingRoles(false);
     }
@@ -576,7 +572,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#06080D] text-[#E6ECF5] lg:flex">
-      {/* Right RTL Navigation Sidebar */}
       {state && (
         <Sidebar
           activeSection={section}
@@ -586,9 +581,7 @@ export default function App() {
         />
       )}
 
-      {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Contextual Breadcrumb Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-6 border-b border-white/[0.08] bg-[#06080D]/90 px-6 py-4 backdrop-blur-md">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-[#64748B]">
@@ -671,7 +664,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Viewport */}
         <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-6 px-6 py-7">
           {error && (
             <div
@@ -718,7 +710,6 @@ export default function App() {
             </div>
           ) : null}
 
-          {/* SECTION 1: OVERVIEW */}
           {state && section === 'overview' && (
             <div className="space-y-6">
               {!state.credentials.hasBotToken && (
@@ -746,7 +737,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* 4-Column KPI Strip */}
               <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <div className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
                   <div className="text-xs text-[#94A3B8]">الرولات الخاصة المربوطة</div>
@@ -778,7 +768,6 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Hero Split + Live Card Preview */}
               <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
                 <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 sm:p-8 lg:col-span-7">
                   <div className="space-y-3">
@@ -839,7 +828,6 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Quick Division Cards */}
               <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#0B0F17] p-5">
                   <div className="space-y-1.5">
@@ -918,7 +906,6 @@ export default function App() {
             </div>
           )}
 
-          {/* SECTION 2: SERVER ROLES SYNC & GRANTER */}
           {state && section === 'server-roles' && (
             <ServerRolesSection
               state={state}
@@ -948,7 +935,6 @@ export default function App() {
             />
           )}
 
-          {/* SECTION 3: PRIVATE ROLES MANAGER */}
           {state && section === 'private-roles' && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1080,7 +1066,6 @@ export default function App() {
             </div>
           )}
 
-          {/* SECTION 4: INTERACTIVE !رولي STUDIO */}
           {state && section === 'studio' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className="lg:col-span-8">
@@ -1171,7 +1156,6 @@ export default function App() {
             </div>
           )}
 
-          {/* SECTION 4: TEMP VOICE ROOMS & CONTROL PANEL */}
           {state && section === 'voice-rooms' && (
             <VoiceRoomsSection
               state={state}
@@ -1187,7 +1171,6 @@ export default function App() {
             />
           )}
 
-          {/* SECTION 5: BOT SETTINGS & PERSISTENT VAULT */}
           {state && section === 'bot-settings' && (
             <BotSettingsSection
               state={state}
@@ -1217,7 +1200,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* Create / Link Private Role Modal */}
       {createModalOpen && activeGuild && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"

@@ -37,7 +37,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Restrained luxury scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

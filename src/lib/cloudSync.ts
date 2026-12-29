@@ -301,7 +301,6 @@ export async function syncDashboardToCloud(user: User, state: DashboardState): P
 
   await ensureUserWorkspaceDoc(user, state.activeGuildId, state.credentials.clientId);
 
-  // Sync all configured guilds (activeGuild + all guildConfigs)
   const guildsToSync = new Map<string, GuildConfig>();
   if (state.guildConfigs) {
     for (const [gid, gcfg] of Object.entries(state.guildConfigs)) {
@@ -461,7 +460,6 @@ export async function syncDashboardToCloud(user: User, state: DashboardState): P
       }
     }
 
-    // Prune deleted private roles ONLY when bot is connected and confirmed present in this guild
     const guildSummary = state.guilds.find((g) => g.id === guildId);
     if (state.bot.connected && guildSummary?.botPresent) {
       const rolesPath = `users/${uid}/guilds/${guildId}/privateRoles`;
@@ -476,12 +474,10 @@ export async function syncDashboardToCloud(user: User, state: DashboardState): P
           }
         }
       } catch {
-        // Non-fatal cleanup skip
       }
     }
   }
 
-  // Sync Sandbox studio role preview
   const sb = state.sandboxRole;
   const sbPath = `users/${uid}/sandboxRoles/main`;
   const sbRef = doc(db, 'users', uid, 'sandboxRoles', 'main');

@@ -49,7 +49,6 @@ const BASE_COLORS: Array<{ keywords: string[]; hex: string; label: string }> = [
   { keywords: ['رمادي', 'رماديه', 'رصاصي', 'gray', 'grey'], hex: '#64748B', label: 'رمادي' },
 ];
 
-// Compositional tint adjectives ("مزرق", "مسود", "محمر", ...) that shift a single color toward another hue
 const TINT_ADJECTIVES: Array<{ words: string[]; targetHex: string; weight: number }> = [
   { words: ['مزرق', 'زرقاوي', 'ازرق', 'زرقاء'], targetHex: '#2563EB', weight: 0.34 },
   { words: ['مسماوي', 'سماوي', 'سماويه'], targetHex: '#38BDF8', weight: 0.32 },
@@ -250,7 +249,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
   const trimmed = stripInvisibleChars(raw);
   if (!trimmed) return null;
 
-  // 1. Hex format (#RGB, #RRGGBB, RRGGBB)
   const hexMatch = trimmed.match(/^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/);
   if (hexMatch) {
     let hexDigits = hexMatch[1].toUpperCase();
@@ -263,7 +261,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
     return { hex: `#${hexDigits}`, label: `#${hexDigits}` };
   }
 
-  // Normalize & support phrasing like "أبيض مائل للأزرق" -> "ابيض ازرق"
   const norm = normalizeArabic(trimmed)
     .replace(/(?:^|\s)مائل\s+(?:الي\s+|لل|ل)?/g, ' ')
     .replace(/(?:^|\s)علي(?=\s)/g, ' ')
@@ -274,7 +271,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
 
   if (!norm) return null;
 
-  // 2. Find primary base color (earliest match wins, longest keyword tie-breaker)
   let bestBase: { hex: string; label: string; matchedKw: string; startIdx: number } | null = null;
   for (const entry of BASE_COLORS) {
     for (const kw of entry.keywords) {
@@ -292,7 +288,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
 
   if (!bestBase) return null;
 
-  // Remove the matched base color span so the remaining words drive tint/shade blending
   const before = norm.slice(0, bestBase.startIdx);
   const after = norm.slice(bestBase.startIdx + bestBase.matchedKw.length);
   const remainderRaw = `${before} ${after}`.trim();
@@ -309,7 +304,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
   let hex = bestBase.hex;
   const usedTokens = new Set<number>();
 
-  // 3. Apply tint adjectives ("مزرق", "مسود", "غامق", "محمر", ...) identically
   for (let i = 0; i < remainderTokens.length; i++) {
     const tok = remainderTokens[i];
     const tint = TINT_ADJECTIVES.find((t) =>
@@ -324,7 +318,6 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
     }
   }
 
-  // 4. Detect brightness / saturation modifiers ("لامع", "فاتح", "باهت", ...)
   const hadDarkTint = remainderTokens.some((tok) => DARK_TINT_WORDS.includes(tok));
   let isShiny = false;
   let isLight = false;
@@ -350,13 +343,11 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
     const [h, s, l] = rgbToHsl(r, g, b);
     const rgbChroma = Math.max(r, g, b) - Math.min(r, g, b);
     if (hadDarkTint) {
-      // Lift slightly without washing out deep tone
       const [nr, ng, nb] = hslToRgb(h, s, clamp(l + 12, 8, 82));
       hex = rgbToHex(nr, ng, nb);
     } else if (l >= 92) {
       hex = '#FFFFFF';
     } else if (rgbChroma < 26 && l < 25) {
-      // "أسود فاتح" -> crisp charcoal rather than near-invisible black
       const [nr, ng, nb] = hslToRgb(h, s, clamp(l + 26, 20, 62));
       hex = rgbToHex(nr, ng, nb);
     } else {
@@ -369,33 +360,26 @@ function parseSingleColorToken(raw: string): { hex: string; label: string } | nu
     const [h, s, l] = rgbToHsl(r, g, b);
     const rgbChroma = Math.max(r, g, b) - Math.min(r, g, b);
     if (hadDarkTint) {
-      // Keep deep dark tone ("أحمر غامق/مسود لامع") while maxing vividness
       const ns = rgbChroma < 16 ? s : clamp(Math.max(s + 36, 94), 0, 100);
       const nl = clamp(Math.max(l + 3, 20), 18, 35);
       const [nr, ng, nb] = hslToRgb(h, ns, nl);
       hex = rgbToHex(nr, ng, nb);
     } else if (l >= 80 && rgbChroma < 28) {
-      // "أبيض لامع" / "فضي لامع" -> crisp pure luminous white/silver without turning blue
       hex = bestBase.label === 'أبيض' ? '#FFFFFF' : '#F4F8FF';
     } else if (l <= 18 && rgbChroma < 26) {
-      // "أسود لامع" -> rich glossy obsidian sheen
       const [nr, ng, nb] = hslToRgb(h, clamp(s + 6, 10, 24), 16);
       hex = rgbToHex(nr, ng, nb);
     } else if (isLight) {
-      // Light + Shiny -> luminous glowing pastel without turning dull
       const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 30, 94), 0, 100);
       const nl = clamp(l, 62, 78);
       const [nr, ng, nb] = hslToRgb(h, ns, nl);
       hex = rgbToHex(nr, ng, nb);
     } else if (l < 40) {
-      // Inherently dark base ("كحلي لامع", "عنابي لامع", "زيتي لامع") -> vivid jewel glow
       const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 26, 94), 0, 100);
       const nl = clamp(l + 10, 26, 46);
       const [nr, ng, nb] = hslToRgb(h, ns, nl);
       hex = rgbToHex(nr, ng, nb);
     } else {
-      // Standard vibrant colors ("أحمر لامع", "أزرق لامع", "وردي لامع", "أخضر لامع"):
-      // Pull into peak electric saturation (~52-58% lightness) instead of washing into pale pink!
       const ns = rgbChroma < 18 ? s : clamp(Math.max(s + 24, 96), 0, 100);
       const nl = l > 62 ? clamp(l - 10, 52, 62) : clamp(Math.max(l, 50), 48, 56);
       const [nr, ng, nb] = hslToRgb(h, ns, nl);
@@ -423,7 +407,6 @@ export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
     };
   }
 
-  // 1. Two hex codes separated by whitespace (e.g. "#FF0000 #FFFFFF")
   const twoHexMatch = input.match(
     /^(#?[0-9a-fA-F]{6}|#?[0-9a-fA-F]{3})\s+(#?[0-9a-fA-F]{6}|#?[0-9a-fA-F]{3})$/,
   );
@@ -441,7 +424,6 @@ export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
     }
   }
 
-  // 2. Explicit dual-color separators: comma, Arabic comma, slash, plus, pipe, dash, "و", "مع"
   const parts = input
     .split(/(?:\s*[,،/|+]+\s*|\s+و\s+|\s+مع\s+|\s+-\s+)/)
     .map((p) => p.trim())
@@ -461,7 +443,6 @@ export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
     }
   }
 
-  // 3. Handle "أحمر وأبيض" / "احمر وابيض" written without space after و
   const norm = normalizeArabic(input);
   const waMatch = norm.match(/^(.+?)\s+و([^\s].*)$/);
   if (waMatch) {
@@ -478,7 +459,6 @@ export function parseRoleColorInput(rawInput: string): ParsedRoleColor {
     }
   }
 
-  // 4. Single compositional color (e.g. "أبيض مزرق", "أحمر مسود لامع", "أحمر مزرق", "#4F8BFF")
   const single = parseSingleColorToken(input);
   if (single) {
     return {

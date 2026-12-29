@@ -47,7 +47,6 @@ let autoResendInterval: NodeJS.Timeout | null = null;
 export function buildVoiceControlPanelRows(
   _room?: Pick<TempVoiceRoomRecord, 'locked' | 'hidden' | 'chatLocked' | 'allowedRoleId'>,
 ): Array<ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>> {
-  // Row 1 & Row 2: Paired quick buttons — each control sits directly above its opposite
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId('vc_lock')
@@ -74,7 +73,6 @@ export function buildVoiceControlPanelRows(
       .setStyle(ButtonStyle.Danger),
   );
 
-  // Row 3: Grouped Settings & Role Dropdown (each option paired directly above its opposite)
   const settingsMenu = new StringSelectMenuBuilder()
     .setCustomId('vc_menu_settings')
     .setPlaceholder('⚙️ إعدادات الروم والرتبة…')
@@ -123,7 +121,6 @@ export function buildVoiceControlPanelRows(
       },
     ]);
 
-  // Row 4: Grouped Members & Moderation Dropdown (each action paired directly above its opposite)
   const membersMenu = new StringSelectMenuBuilder()
     .setCustomId('vc_menu_members')
     .setPlaceholder('🛡️ إدارة الأعضاء والصوت…')
@@ -282,7 +279,6 @@ export async function refreshTempVoiceRoomPanel(
   const attachment = await buildLiveRoomCardAttachment(guild, voiceChannel, room);
   const rows = buildVoiceControlPanelRows(room);
 
-  // When resend=true (every 1 minute automatically), delete old control message and post fresh at bottom!
   if (options?.resend) {
     if (room.panelMessageId) {
       const oldMsg = await voiceChannel.messages.fetch(room.panelMessageId).catch(() => null);
@@ -307,7 +303,6 @@ export async function refreshTempVoiceRoomPanel(
     return;
   }
 
-  // Otherwise edit existing message cleanly so immediate actions & joins/leaves update instantly without spamming
   if (room.panelMessageId) {
     try {
       const msg = await voiceChannel.messages.fetch(room.panelMessageId);
@@ -321,7 +316,6 @@ export async function refreshTempVoiceRoomPanel(
         return;
       }
     } catch {
-      // Message deleted or inaccessible — fall through to resend if allowed
     }
   }
 
@@ -346,7 +340,6 @@ export async function refreshTempVoiceRoomPanel(
 export async function refreshAllActiveVoiceRoomPanels(client: Client): Promise<void> {
   if (!client.isReady()) return;
   const now = Date.now();
-  // Check every 8s; delete & resend fresh control card at the bottom of each active room every 1 minute!
   if (now - lastPeriodicRefreshMs < 8_000) return;
   lastPeriodicRefreshMs = now;
 
@@ -438,7 +431,6 @@ export async function setupOrRefreshVoicePanel(
   await guild.channels.fetch().catch(() => null);
 
   try {
-    // 1. Resolve target hub voice channel first so an explicitly chosen room never creates a spare category or channel
     let hubId = opts.hubChannelId !== undefined ? opts.hubChannelId : current.hubChannelId;
     let hub = hubId ? guild.channels.cache.get(hubId) ?? null : null;
 
@@ -496,7 +488,6 @@ export async function setupOrRefreshVoicePanel(
         opts.lockChatByDefault !== undefined ? opts.lockChatByDefault : current.lockChatByDefault,
     });
 
-    // Also refresh any currently active temp rooms immediately
     const activeRooms = Object.values(getOrCreateGuildConfig(guild.id).activeVoiceRooms || {});
     for (const room of activeRooms) {
       await refreshTempVoiceRoomPanel(guild, room, { sendIfMissing: true }).catch(() => null);
@@ -563,9 +554,6 @@ export async function cleanupOrphanedVoiceRooms(guild: Guild): Promise<void> {
   await guild.channels.fetch().catch(() => null);
   const cfg = getOrCreateGuildConfig(guild.id);
 
-  // Auto-recover hub channel without any Discord backup channel:
-  // 1) Optional VELOR_VOICE_HUB_ID env var if it belongs to this guild
-  // 2) Existing voice channel literally named "اخترع رومك"
   let voiceCfg = getVoiceConfig(guild.id);
   if (!voiceCfg.hubChannelId || !guild.channels.cache.has(voiceCfg.hubChannelId)) {
     const envHubId = process.env.VELOR_VOICE_HUB_ID?.trim();
@@ -588,7 +576,6 @@ export async function cleanupOrphanedVoiceRooms(guild: Guild): Promise<void> {
     }
   }
 
-  // Recover active temp voice rooms after a restart by inspecting non-empty voice channels for our vc_ panel message
   const botId = guild.client.user?.id;
   if (botId) {
     for (const ch of guild.channels.cache.values()) {
@@ -672,7 +659,6 @@ export async function handleVoiceStateUpdate(
   const cfg = getVoiceConfig(guild.id);
   const guildCfg = getOrCreateGuildConfig(guild.id);
 
-  // 1. User left a tracked temporary voice room -> delete if empty, else refresh member count
   if (oldState.channelId && oldState.channelId !== newState.channelId) {
     const leftRoom = guildCfg.activeVoiceRooms?.[oldState.channelId];
     if (leftRoom) {
@@ -685,7 +671,6 @@ export async function handleVoiceStateUpdate(
     }
   }
 
-  // 2. User joined a tracked temp voice room -> enforce blacklist/mute & refresh member count
   if (newState.channelId && newState.channelId !== oldState.channelId) {
     const joinedRoom = guildCfg.activeVoiceRooms?.[newState.channelId];
     if (joinedRoom) {
@@ -700,7 +685,6 @@ export async function handleVoiceStateUpdate(
     }
   }
 
-  // 3. User joined the "اخترع رومك" hub channel -> create personal voice room & send full live panel inside it
   if (
     cfg.enabled &&
     cfg.hubChannelId &&
@@ -793,7 +777,6 @@ export async function handleVoiceStateUpdate(
         reason: `VELOR ROLE — إنشاء روم صوتي خاص لـ ${member.displayName}`,
       });
 
-      // Place the new room immediately underneath the hub channel ("اخترع رومك")
       const targetParentId = created.parentId ?? null;
       if (hubVoiceChannel && (hubVoiceChannel.parentId ?? null) === targetParentId) {
         const siblings = [...guild.channels.cache.values()]
@@ -842,7 +825,6 @@ export async function handleVoiceStateUpdate(
       };
       upsertActiveVoiceRoom(record);
 
-      // Move member into the newly created room immediately
       try {
         await member.voice.setChannel(created);
       } catch {
@@ -850,7 +832,6 @@ export async function handleVoiceStateUpdate(
         return;
       }
 
-      // Send the upgraded live control panel card + neat 3-row controls directly inside the created voice room!
       try {
         const attachment = await buildLiveRoomCardAttachment(guild, created, record);
         const sent = await created.send({
@@ -883,7 +864,6 @@ async function resolveOwnedVoiceContext(
   if (!member) return null;
 
   const guildCfg = getOrCreateGuildConfig(guild.id);
-  // Allow resolving either from the room's own integrated chat channel OR the member's current voice channel
   const channelIdFromContext =
     interaction.channelId && guildCfg.activeVoiceRooms?.[interaction.channelId]
       ? interaction.channelId
@@ -1337,7 +1317,6 @@ export async function handleVoicePanelStringSelect(
       'info',
       [selectRow, clearRow],
     );
-    // Reset dropdown selection cleanly in place
     await refreshTempVoiceRoomPanel(guild, room, { sendIfMissing: false }).catch(() => null);
     return true;
   }
@@ -1433,7 +1412,6 @@ export async function handleVoicePanelStringSelect(
         .setPlaceholder(prompt.placeholder),
     );
     await replyVoiceNotice(interaction, prompt.title, room.name, prompt.message, 'info', [row]);
-    // Reset dropdown selection cleanly in place
     await refreshTempVoiceRoomPanel(guild, room, { sendIfMissing: false }).catch(() => null);
     return true;
   }

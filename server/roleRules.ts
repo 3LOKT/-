@@ -50,7 +50,7 @@ function normalizeUnit(rawUnit: string): 'm' | 'h' | 'd' | 'w' | 'mm' | 'y' | nu
     .replace(/ة/g, 'ه')
     .replace(/\s+/g, '');
 
-  // Double-m / month MUST be checked before single m / minute!
+  // check mm before m
   if (
     clean === 'mm' ||
     clean === 'امام' ||
@@ -179,7 +179,6 @@ export function parseRoleDuration(rawInput: string, nowMs = Date.now()): Duratio
     };
   }
 
-  // Try matching <number> <unit> (checking "أم أم" two-word unit first)
   const match = normalized.match(
     /^(\d{1,5})\s*(أم\s*أم|ام\s*ام|mm|months?|mon|mo|دقائق|دقيقة|دقيقه|minutes?|mins?|min|أم|ام|ساعات|ساعة|ساعه|hours?|hrs?|hr|اتش|أيام|ايام|يوم|days?|دي|أسابيع|اسابيع|أسبوع|اسبوع|weeks?|wk|سنوات|سنين|سنة|سنه|عام|years?|yr|m|h|d|w|y|د|س|ي)$/i,
   );
@@ -262,7 +261,6 @@ export function extractDurationFromPrefixArgs(
     };
   }
 
-  // Match leading "0" or permanent keyword
   const permMatch = normalized.match(
     /^(0|دائم|دايم|مفتوح|ابد|permanent|forever)(?=$|\s)(?:\s+([\s\S]*))?$/i,
   );
@@ -274,7 +272,6 @@ export function extractDurationFromPrefixArgs(
     };
   }
 
-  // Match leading <number><unit> including multi-word Arabic "أم أم"
   const unitMatch = normalized.match(
     /^(\d{1,5}\s*(?:أم\s*أم|ام\s*ام|mm|months?|mon|mo|دقائق|دقيقة|دقيقه|minutes?|mins?|min|أم|ام|ساعات|ساعة|ساعه|hours?|hrs?|hr|اتش|أيام|ايام|يوم|days?|دي|أسابيع|اسابيع|أسبوع|اسبوع|weeks?|wk|سنوات|سنين|سنة|سنه|عام|years?|yr|m|h|d|w|y|د|س|ي))(?=$|\s)(?:\s+([\s\S]*))?$/i,
   );
@@ -328,9 +325,7 @@ export function formatRemainingDuration(
   return `باقي ${mins} دقيقة`;
 }
 
-// --- Role Name Filter ---
 const DEFAULT_BLOCKED_ROLE_WORDS = [
-  // English staff/system terms
   'admin',
   'administrator',
   'owner',
@@ -353,7 +348,6 @@ const DEFAULT_BLOCKED_ROLE_WORDS = [
   'moderator',
   'trial mod',
   'head admin',
-  // Arabic staff/system terms
   'ادمن',
   'ادمنستريتر',
   'اداري',

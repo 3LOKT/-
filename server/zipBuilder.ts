@@ -100,7 +100,6 @@ export function buildProjectZipBuffer(rootDir = process.cwd()): Buffer {
     const method = useDeflate ? 8 : 0;
     const crc = zlib.crc32(uncompressed) >>> 0;
 
-    // Local File Header (30 bytes + filename)
     const lfh = Buffer.alloc(30);
     lfh.writeUInt32LE(0x04034b50, 0);
     lfh.writeUInt16LE(20, 4); // Version needed
@@ -116,7 +115,6 @@ export function buildProjectZipBuffer(rootDir = process.cwd()): Buffer {
 
     localParts.push(lfh, nameBuf, payload);
 
-    // Central Directory File Header (46 bytes + filename)
     const cdh = Buffer.alloc(46);
     cdh.writeUInt32LE(0x02014b50, 0);
     cdh.writeUInt16LE(20, 4);

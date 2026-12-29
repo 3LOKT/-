@@ -51,7 +51,6 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside className="flex w-full flex-col border-b border-white/[0.08] bg-[#0A0E17] lg:sticky lg:top-0 lg:h-screen lg:w-[270px] lg:shrink-0 lg:border-b-0 lg:border-l">
-      {/* Brand Wordmark */}
       <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-5">
         <button
           type="button"
@@ -63,7 +62,6 @@ export function Sidebar({
         <span className="text-[11px] font-medium text-[#64748B]">VIP ROLES</span>
       </div>
 
-      {/* Guild Switcher */}
       <div className="border-b border-white/[0.06] px-4 py-4">
         <label className="mb-2 block px-1 text-[11px] font-medium text-[#64748B]">
           السيرفر النشط
@@ -91,7 +89,6 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Divided Navigation Sections */}
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="space-y-1.5">
@@ -127,7 +124,6 @@ export function Sidebar({
         ))}
       </nav>
 
-      {/* Real Runtime Bot Connection Footer */}
       <div className="border-t border-white/[0.08] px-4 py-4">
         <div className="flex items-center gap-3">
           {state.bot.botAvatarUrl ? (

@@ -76,7 +76,6 @@ export function BotSettingsSection({
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Ignore clipboard error
     }
   };
 
@@ -220,7 +219,6 @@ export function BotSettingsSection({
 
   return (
     <div className="space-y-6">
-      {/* Cloud Sync Banner (Firebase Firestore) */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0F17] px-6 py-5">
         <div className="flex items-start gap-3.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#111827] text-[#8BB8FF]">
@@ -269,7 +267,6 @@ export function BotSettingsSection({
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Persistent Credentials Vault Card */}
         <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-5 xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
             <div className="flex items-start gap-3">
@@ -328,7 +325,6 @@ export function BotSettingsSection({
             </div>
           </div>
 
-          {/* Locked Saved Summary View */}
           {allSaved && !editingKeys ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -543,10 +539,9 @@ export function BotSettingsSection({
             </form>
           )}
 
-          {/* Permanent Secrets Quick Copy Table */}
           <div className="rounded-xl border border-white/[0.08] bg-[#06080D] p-4 space-y-3">
             <div className="text-xs font-semibold text-[#E2E8F0]">
-              أسماء المتغيرات في AI Studio Secrets (للتثبيت الدائم عند إعادة بناء الخادم)
+              أسماء المتغيرات في البيئة الدائمة (للتثبيت عند إعادة بناء الخادم)
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {[
@@ -581,7 +576,6 @@ export function BotSettingsSection({
           </div>
         </section>
 
-        {/* OAuth Callback + Backup Card */}
         <div className="space-y-6 xl:col-span-5">
           <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
             <div className="flex items-center gap-2.5">
@@ -665,7 +659,6 @@ export function BotSettingsSection({
         </div>
       </div>
 
-      {/* 24/7 Free Hosting & Keep-Alive Guide */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2.5">
@@ -757,7 +750,6 @@ export function BotSettingsSection({
         </div>
       </section>
 
-      {/* Slash & Prefix Commands Reference */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0B0F17] p-6 space-y-4">
         <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-3">
           <Terminal className="h-4 w-4 text-[#8BB8FF]" />
@@ -807,7 +799,7 @@ export function BotSettingsSection({
             },
             {
               cmd: '!حذف-كل-الرولات / /حذف-كل-الرولات',
-              desc: 'يحذف جميع رولات السيرفر القابلة للحذف مع إبقاء كافة الإعدادات — للأونر فقط',
+              desc: 'يحذف جميع الرولات الخاصة فقط دون المساس برولات السيرفر الأخرى مع إبقاء كافة الإعدادات — للأونر فقط',
             },
             {
               cmd: '!الرولات / /الرولات',

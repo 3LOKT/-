@@ -200,11 +200,9 @@ export async function renderRoleCardPng(
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
 
-  // Clip outer card to clean rounded corners matching Image 1
   drawRoundedRect(ctx, 0, 0, W, H, 26);
   ctx.clip();
 
-  // 1. Base deep obsidian background + Image 2 cosmic silver/blue astral artwork
   ctx.fillStyle = '#06080F';
   ctx.fillRect(0, 0, W, H);
 
@@ -219,7 +217,6 @@ export async function renderRoleCardPng(
     ctx.restore();
   }
 
-  // 2. Measured smoked-obsidian scrim so layout boxes & Arabic text stay razor-sharp
   const scrim = ctx.createLinearGradient(0, 0, 0, H);
   scrim.addColorStop(0, 'rgba(6, 9, 17, 0.56)');
   scrim.addColorStop(0.45, 'rgba(6, 9, 17, 0.64)');
@@ -227,7 +224,6 @@ export async function renderRoleCardPng(
   ctx.fillStyle = scrim;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle ambient rim glow in role color(s) while preserving monochrome astral elegance
   const primaryAura = ctx.createRadialGradient(W - 140, 160, 10, W - 140, 160, 340);
   primaryAura.addColorStop(0, hexToRgba(role.primaryColor, 0.2));
   primaryAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -242,7 +238,6 @@ export async function renderRoleCardPng(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Outer brushed-silver hairline frame
   drawRoundedRect(ctx, 1, 1, W - 2, H - 2, 25);
   const outerBorder = ctx.createLinearGradient(0, 0, W, H);
   outerBorder.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
@@ -252,7 +247,6 @@ export async function renderRoleCardPng(
   ctx.strokeStyle = outerBorder;
   ctx.stroke();
 
-  // 3. Top-Left Pill Badge ("رول خاص" + astral star) matching Image 1
   const pillX = 36;
   const pillY = 30;
   const pillW = 148;
@@ -274,7 +268,6 @@ export async function renderRoleCardPng(
   ctx.fillText('رول خاص', pillX + pillW - 20, pillY + pillH / 2 + 1);
   ctx.restore();
 
-  // 4. Load Owner Avatar, Role Icon, and up to 3 Member Avatars concurrently
   const previewMembers = role.members.slice(0, 3);
   const [ownerAvatarImg, roleIconImg, ...memberAvatars] = await Promise.all([
     fetchRemoteImageSafe(role.ownerAvatarUrl),
@@ -282,12 +275,10 @@ export async function renderRoleCardPng(
     ...previewMembers.map((m) => fetchRemoteImageSafe(m.avatarUrl)),
   ]);
 
-  // 5. Upper-Right Header (Owner Avatar + "إعدادات الرول" + "الرول الخاص بـ ...") matching Image 1
   const avCx = W - 96;
   const avCy = 178;
   const avR = 54;
 
-  // Astral silver/role-color outer ring around owner avatar
   ctx.save();
   ctx.beginPath();
   ctx.arc(avCx, avCy, avR + 4, 0, Math.PI * 2);
@@ -320,7 +311,6 @@ export async function renderRoleCardPng(
   }
   ctx.restore();
 
-  // Header text to the left of the Owner Avatar
   const headerTextX = W - 172;
   ctx.save();
   ctx.direction = 'rtl';
@@ -339,7 +329,6 @@ export async function renderRoleCardPng(
   ctx.fillText(`الرول الخاص بـ ${ownerLabel}`, headerTextX, 208, 720);
   ctx.restore();
 
-  // 6. Thin Chrome Hairline Divider across card
   const divY = 264;
   const divGrad = ctx.createLinearGradient(38, divY, W - 38, divY);
   divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.08)');
@@ -352,7 +341,6 @@ export async function renderRoleCardPng(
   ctx.strokeStyle = divGrad;
   ctx.stroke();
 
-  // 7. Three Equal Frosted-Obsidian Info Boxes (الأعضاء | اللون | الأيقونة)
   const boxY = 290;
   const boxH = 154;
   const boxW = 296;
@@ -370,7 +358,6 @@ export async function renderRoleCardPng(
     ctx.stroke();
   };
 
-  // --- Box 1 (Right): الأعضاء ---
   drawGlassBox(rightBoxX);
   ctx.save();
   ctx.direction = 'rtl';
@@ -380,7 +367,6 @@ export async function renderRoleCardPng(
   ctx.fillStyle = '#94A3B8';
   ctx.fillText('الأعضاء', rightBoxX + boxW - 22, boxY + 34);
 
-  // Big member count + "عضو"
   ctx.direction = 'ltr';
   ctx.font = '700 44px "TajawalBold", "NotoSansBold", sans-serif';
   ctx.fillStyle = '#E2E8F0';
@@ -393,7 +379,6 @@ export async function renderRoleCardPng(
   ctx.fillStyle = '#94A3B8';
   ctx.fillText('عضو', rightBoxX + boxW - 22 - countWidth - 8, boxY + 104);
 
-  // Overlapping circular member avatars on the left of the box
   const avatarR = 20;
   const avatarStartX = rightBoxX + 42;
   const avatarCy = boxY + 102;
@@ -436,7 +421,6 @@ export async function renderRoleCardPng(
   }
   ctx.restore();
 
-  // --- Box 2 (Center): اللون ---
   drawGlassBox(centerBoxX);
   ctx.save();
   ctx.direction = 'rtl';
@@ -482,7 +466,6 @@ export async function renderRoleCardPng(
   ctx.fillText(hexLabel, swatchX - 14, swatchY + swatchSize / 2 + 1, boxW - 100);
   ctx.restore();
 
-  // --- Box 3 (Left): الأيقونة ---
   drawGlassBox(leftBoxX);
   ctx.save();
   ctx.direction = 'rtl';
@@ -533,7 +516,6 @@ export async function renderRoleCardPng(
   ctx.fillText(roleIconImg || role.iconUrl ? 'مخصصة' : 'افتراضية', iconBoxX - 16, iconBoxY + iconBoxSize / 2 + 1);
   ctx.restore();
 
-  // 8. Full-Width Role Name & Creation Date Bar matching Image 1
   const barX = 38;
   const barY = 468;
   const barW = W - 76;
@@ -545,7 +527,6 @@ export async function renderRoleCardPng(
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.17)';
   ctx.stroke();
 
-  // Right side: Color dot + Role Name
   const dotCx = barX + barW - 32;
   const dotCy = barY + barH / 2;
   ctx.save();
@@ -570,7 +551,6 @@ export async function renderRoleCardPng(
   ctx.fillStyle = '#F8FAFC';
   ctx.fillText(role.name, dotCx - 20, dotCy + 1, barW - 390);
 
-  // Left side: Created date + Expiry / Permanent badge
   const durationBadge = formatRemainingDuration(role.expiresAt);
   ctx.direction = 'rtl';
   ctx.textAlign = 'left';
@@ -584,7 +564,6 @@ export async function renderRoleCardPng(
   );
   ctx.restore();
 
-  // 9. Footer Hint matching Image 1
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
@@ -624,8 +603,6 @@ const TONE_ACCENT: Record<NoticeTone, string> = {
 
 function tokenizeRtlParagraph(para: string): string[] {
   const tokens: string[] = [];
-  // Keep guillemet-quoted role/member phrases (`«...»` optionally followed by trailing punctuation) together
-  // so mixed Arabic/English names are never split across line breaks unless they exceed the full box width.
   const regex = /«[^»]+»[^\s]*|\([^)]+\)[^\s]*|\S+/g;
   let m: RegExpExecArray | null;
   while ((m = regex.exec(para)) !== null) {
@@ -654,7 +631,6 @@ function wrapRtlLines(ctx: SKRSContext2D, text: string, maxWidth: number): strin
       if (ctx.measureText(tok).width <= maxWidth) {
         words.push(tok);
       } else {
-        // Atomic token itself is wider than line; split cleanly by spaces
         words.push(...tok.split(/\s+/));
       }
     }
@@ -682,7 +658,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   const tone = opts.tone || 'info';
   const accent = TONE_ACCENT[tone];
 
-  // Measure wrapped text height first with RTL enabled
   const probeCanvas = createCanvas(W, 200);
   const probeCtx = probeCanvas.getContext('2d');
   probeCtx.direction = 'rtl';
@@ -701,7 +676,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   drawRoundedRect(ctx, 0, 0, W, H, 26);
   ctx.clip();
 
-  // 1. Cosmic Obsidian Base + Artwork
   ctx.fillStyle = '#06080F';
   ctx.fillRect(0, 0, W, H);
 
@@ -716,7 +690,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
     ctx.restore();
   }
 
-  // 2. Scrim + Tone Ambient Aura
   const scrim = ctx.createLinearGradient(0, 0, 0, H);
   scrim.addColorStop(0, 'rgba(6, 9, 17, 0.62)');
   scrim.addColorStop(0.5, 'rgba(6, 9, 17, 0.7)');
@@ -730,7 +703,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   ctx.fillStyle = aura;
   ctx.fillRect(0, 0, W, H);
 
-  // Outer brushed-silver hairline frame
   drawRoundedRect(ctx, 1, 1, W - 2, H - 2, 25);
   const outerBorder = ctx.createLinearGradient(0, 0, W, H);
   outerBorder.addColorStop(0, 'rgba(226, 232, 240, 0.4)');
@@ -740,7 +712,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   ctx.strokeStyle = outerBorder;
   ctx.stroke();
 
-  // 3. Top-Left Pill Badge
   const pillX = 36;
   const pillY = 26;
   const pillW = 152;
@@ -762,7 +733,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   ctx.fillText(opts.badgeText || 'رول خاص', pillX + pillW - 18, pillY + pillH / 2 + 1);
   ctx.restore();
 
-  // 4. Upper-Right Header (Avatar or Emblem + Title + Subtitle)
   const avCx = W - 82;
   const avCy = 120;
   const avR = 40;
@@ -811,7 +781,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   }
   ctx.restore();
 
-  // 5. Chrome Hairline Divider
   const divY = 186;
   const divGrad = ctx.createLinearGradient(36, divY, W - 36, divY);
   divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.08)');
@@ -824,7 +793,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   ctx.strokeStyle = divGrad;
   ctx.stroke();
 
-  // 6. Frosted Obsidian Message Glass Panel
   const boxX = 36;
   const boxW = W - 72;
   drawRoundedRect(ctx, boxX, boxY, boxW, messageBoxH, 18);
@@ -834,7 +802,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
   ctx.stroke();
 
-  // Right vertical accent bar inside glass panel
   drawRoundedRect(ctx, boxX + boxW - 7, boxY + 18, 4, messageBoxH - 36, 2);
   ctx.fillStyle = accent;
   ctx.fill();
@@ -858,7 +825,6 @@ export async function renderNoticeCardPng(opts: NoticeCardOptions): Promise<Buff
   }
   ctx.restore();
 
-  // 7. Footer
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
@@ -941,7 +907,6 @@ export async function renderMembersCardPng(
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
   ctx.stroke();
 
-  // Top-Left Pill
   drawRoundedRect(ctx, 36, 26, 152, 38, 19);
   ctx.fillStyle = 'rgba(8, 12, 22, 0.84)';
   ctx.fill();
@@ -958,7 +923,6 @@ export async function renderMembersCardPng(
   ctx.fillText('أعضاء الرول', 170, 46);
   ctx.restore();
 
-  // Header
   const [ownerAvatarImg, ...memberAvatars] = await Promise.all([
     fetchRemoteImageSafe(role.ownerAvatarUrl),
     ...visibleMembers.map((m) => fetchRemoteImageSafe(m.avatarUrl)),
@@ -1005,7 +969,6 @@ export async function renderMembersCardPng(
   ctx.fillText(subtitleText, W - 142, 140, W - 220);
   ctx.restore();
 
-  // Divider
   ctx.beginPath();
   ctx.moveTo(36, 182);
   ctx.lineTo(W - 36, 182);
@@ -1136,7 +1099,6 @@ export async function renderRoleAddedDmCardPng(
   drawRoundedRect(ctx, 0, 0, W, H, 26);
   ctx.clip();
 
-  // 1. Cosmic Obsidian Base + Artwork
   ctx.fillStyle = '#06080F';
   ctx.fillRect(0, 0, W, H);
 
@@ -1151,7 +1113,6 @@ export async function renderRoleAddedDmCardPng(
     ctx.restore();
   }
 
-  // 2. Smoked-Obsidian Scrim + Role Color Ambient Auras
   const scrim = ctx.createLinearGradient(0, 0, 0, H);
   scrim.addColorStop(0, 'rgba(6, 9, 17, 0.56)');
   scrim.addColorStop(0.5, 'rgba(6, 9, 17, 0.66)');
@@ -1173,7 +1134,6 @@ export async function renderRoleAddedDmCardPng(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Outer brushed-silver hairline frame
   drawRoundedRect(ctx, 1, 1, W - 2, H - 2, 25);
   const outerBorder = ctx.createLinearGradient(0, 0, W, H);
   outerBorder.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
@@ -1183,7 +1143,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.strokeStyle = outerBorder;
   ctx.stroke();
 
-  // 3. Top-Left Pill Badge ("رول خاص" + astral star)
   const pillX = 36;
   const pillY = 28;
   const pillW = 152;
@@ -1205,14 +1164,12 @@ export async function renderRoleAddedDmCardPng(
   ctx.fillText('رول خاص', pillX + pillW - 18, pillY + pillH / 2 + 1);
   ctx.restore();
 
-  // 4. Load Added Member Avatar, Role Icon, and Role Owner Avatar
   const [memberAvatarImg, roleIconImg, ownerAvatarImg] = await Promise.all([
     fetchRemoteImageSafe(opts.addedMemberAvatarUrl),
     fetchRemoteImageSafe(opts.roleIconUrl ?? role.iconUrl),
     fetchRemoteImageSafe(role.ownerAvatarUrl),
   ]);
 
-  // 5. Upper-Right Header: Added Member Avatar + Title + Subtitle
   const avCx = W - 92;
   const avCy = 148;
   const avR = 52;
@@ -1273,7 +1230,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.fillText(`في سيرفر: ${opts.guildName}`, headerTextX, 198, W - 230);
   ctx.restore();
 
-  // 6. Chrome Hairline Divider
   const divY = 232;
   const divGrad = ctx.createLinearGradient(36, divY, W - 36, divY);
   divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.08)');
@@ -1286,7 +1242,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.strokeStyle = divGrad;
   ctx.stroke();
 
-  // 7. Two Frosted-Obsidian Glass Boxes: Role Details (Right) + Role Image (Left)
   const boxY = 258;
   const boxH = 216;
   const gap = 18;
@@ -1304,7 +1259,6 @@ export async function renderRoleAddedDmCardPng(
     ctx.stroke();
   };
 
-  // --- Right Glass Box: Role Name + Owner + Duration/Color ---
   drawGlass(rightBoxX, rightBoxW);
   ctx.save();
   ctx.direction = 'rtl';
@@ -1314,7 +1268,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.fillStyle = '#94A3B8';
   ctx.fillText('اسم الرول الخاص', rightBoxX + rightBoxW - 24, boxY + 34);
 
-  // Role Color Dot + Role Name
   const dotCx = rightBoxX + rightBoxW - 34;
   const dotCy = boxY + 86;
   ctx.beginPath();
@@ -1338,7 +1291,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.fillStyle = '#F8FAFC';
   ctx.fillText(role.name, dotCx - 22, dotCy + 1, rightBoxW - 84);
 
-  // Inner subtle separator line
   ctx.beginPath();
   ctx.moveTo(rightBoxX + 24, boxY + 132);
   ctx.lineTo(rightBoxX + rightBoxW - 24, boxY + 132);
@@ -1346,7 +1298,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.12)';
   ctx.stroke();
 
-  // Owner mini-avatar & info row
   const miniCx = rightBoxX + rightBoxW - 42;
   const miniCy = boxY + 174;
   const miniR = 18;
@@ -1391,7 +1342,6 @@ export async function renderRoleAddedDmCardPng(
   ctx.fillText(durationText, rightBoxX + 24, miniCy + 1, 190);
   ctx.restore();
 
-  // --- Left Glass Box: Role Icon Image ---
   drawGlass(leftBoxX, leftBoxW);
   ctx.save();
   ctx.direction = 'rtl';
@@ -1446,7 +1396,6 @@ export async function renderRoleAddedDmCardPng(
   );
   ctx.restore();
 
-  // 8. Footer
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
@@ -1487,19 +1436,16 @@ export interface VoiceGuideTileSpec {
 }
 
 const VOICE_GUIDE_TILES: VoiceGuideTileSpec[] = [
-  // Row 1: الوصول والظهور
   { id: 'open', title: 'فتح الروم', desc: 'يسمح للجميع بدخول الروم الصوتي', accent: '#34D399' },
   { id: 'lock', title: 'قفل الروم', desc: 'يمنع دخول الأعضاء الجدد للروم', accent: '#94A3B8' },
   { id: 'show', title: 'إظهار الروم', desc: 'يجعل الروم مرئياً لجميع الأعضاء', accent: '#60A5FA' },
   { id: 'hide', title: 'إخفاء الروم', desc: 'يخفي الروم عن الجميع بالقائمة', accent: '#94A3B8' },
   { id: 'role', title: 'تحديد رتبة الروم', desc: 'حصر الدخول لرتبة أو رول خاص', accent: '#A78BFA' },
-  // Row 2: الأعضاء والحماية
   { id: 'mute', title: 'ميوت للعضو', desc: 'كتم المايك عن عضو داخل الروم', accent: '#FBBF24' },
   { id: 'unmute', title: 'فك الميوت', desc: 'إعادة المايك لعضو مكتوم', accent: '#34D399' },
   { id: 'ban', title: 'بلاك لست', desc: 'حظر عضو من رؤية أو دخول الروم', accent: '#F87171' },
   { id: 'unban', title: 'السماح للعضو', desc: 'فك البلاك لست والسماح بالدخول', accent: '#34D399' },
   { id: 'kick', title: 'طرد عضو', desc: 'إخراج عضو من الروم الصوتي فوراً', accent: '#FB923C' },
-  // Row 3: الإعدادات والملكية
   { id: 'rename', title: 'تغيير الاسم', desc: 'تعديل اسم الروم مع تطبيق الفلتر', accent: '#60A5FA' },
   { id: 'limit', title: 'حد للروم', desc: 'تحديد أقصى عدد للمتواجدين (0-99)', accent: '#60A5FA' },
   { id: 'chat', title: 'قفل الشات', desc: 'قفل أو فتح الكتابة بشات الروم', accent: '#94A3B8' },
@@ -1726,7 +1672,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   drawRoundedRect(ctx, 0, 0, W, H, 28);
   ctx.clip();
 
-  // Base cosmic obsidian background
   ctx.fillStyle = '#06080F';
   ctx.fillRect(0, 0, W, H);
 
@@ -1760,7 +1705,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   ctx.fillStyle = auraLeft;
   ctx.fillRect(0, 0, W, H);
 
-  // Outer brushed silver frame
   drawRoundedRect(ctx, 1, 1, W - 2, H - 2, 27);
   const borderGrad = ctx.createLinearGradient(0, 0, W, H);
   borderGrad.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
@@ -1770,7 +1714,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   ctx.strokeStyle = borderGrad;
   ctx.stroke();
 
-  // Top-left badge
   drawRoundedRect(ctx, 38, 28, 178, 40, 20);
   ctx.fillStyle = 'rgba(8, 12, 22, 0.85)';
   ctx.fill();
@@ -1787,7 +1730,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   ctx.fillText('التحكم بالرومات', 198, 49);
   ctx.restore();
 
-  // Header right avatar + title
   const guildImg = await fetchRemoteImageSafe(opts?.guildIconUrl);
   const avCx = W - 88;
   const avCy = 114;
@@ -1835,7 +1777,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   );
   ctx.restore();
 
-  // Divider
   const divY = 180;
   const divGrad = ctx.createLinearGradient(38, divY, W - 38, divY);
   divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.08)');
@@ -1848,7 +1789,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
   ctx.strokeStyle = divGrad;
   ctx.stroke();
 
-  // 3 columns × 5 rows gives generous room for RTL title + subtitle without cramping
   const cols = 3;
   const padX = 38;
   const gapX = 16;
@@ -1874,7 +1814,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
         : 'rgba(226, 232, 240, 0.15)';
     ctx.stroke();
 
-    // Right accent icon tile
     const iconBoxSize = 48;
     const iconBoxX = x + tileW - 18 - iconBoxSize;
     const iconBoxY = y + Math.floor((tileH - iconBoxSize) / 2);
@@ -1892,7 +1831,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
       tile.accent,
     );
 
-    // Title + brief description underneath
     const textRightX = iconBoxX - 16;
     const textMaxW = tileW - iconBoxSize - 50;
     ctx.save();
@@ -1909,7 +1847,6 @@ export async function renderVoicePanelGuideCardPng(opts?: {
     ctx.restore();
   }
 
-  // Footer
   const guildLabel = opts?.guildName ? `${opts.guildName} · ` : '';
   ctx.save();
   ctx.direction = 'rtl';
@@ -1981,7 +1918,6 @@ export async function renderActiveRolesListCardPng(
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
   ctx.stroke();
 
-  // Top-left pill
   drawRoundedRect(ctx, 36, 26, 172, 38, 19);
   ctx.fillStyle = 'rgba(8, 12, 22, 0.85)';
   ctx.fill();
@@ -1998,7 +1934,6 @@ export async function renderActiveRolesListCardPng(
   ctx.fillText('الرولات النشطة', 190, 46);
   ctx.restore();
 
-  // Header
   const guildImg = await fetchRemoteImageSafe(guildIconUrl);
   const avCx = W - 82;
   const avCy = 118;
@@ -2037,7 +1972,6 @@ export async function renderActiveRolesListCardPng(
   ctx.fillText(`${guildName} · إجمالي ${roles.length} رول خاص`, W - 142, 140, W - 220);
   ctx.restore();
 
-  // Divider
   ctx.beginPath();
   ctx.moveTo(36, 182);
   ctx.lineTo(W - 36, 182);
@@ -2071,7 +2005,6 @@ export async function renderActiveRolesListCardPng(
       ctx.strokeStyle = hexToRgba(r.primaryColor, 0.34);
       ctx.stroke();
 
-      // Right color dot
       const dotCx = W - 66;
       const dotCy = y + rowH / 2;
       ctx.save();
@@ -2092,7 +2025,6 @@ export async function renderActiveRolesListCardPng(
       ctx.strokeStyle = 'rgba(255,255,255,0.4)';
       ctx.stroke();
 
-      // Role name (RTL right)
       ctx.direction = 'rtl';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
@@ -2100,13 +2032,11 @@ export async function renderActiveRolesListCardPng(
       ctx.fillStyle = '#F8FAFC';
       ctx.fillText(r.name, dotCx - 20, y + 24, 420);
 
-      // Owner sublabel
       ctx.font = '500 14px "TajawalMedium", "Tajawal", sans-serif';
       ctx.fillStyle = '#94A3B8';
       const ownerLabel = r.ownerDisplayName || r.ownerUsername;
       ctx.fillText(`المالك: ${ownerLabel}`, dotCx - 20, y + 46, 420);
 
-      // Duration pill (far left)
       const durationText = formatRemainingDuration(r.expiresAt);
       const isPermanent = !r.expiresAt;
       const durW = 166;
@@ -2125,7 +2055,6 @@ export async function renderActiveRolesListCardPng(
       ctx.fillStyle = isPermanent ? '#A7F3D0' : '#FDE68A';
       ctx.fillText(durationText, durX + durW / 2, durY + durH / 2 + 1, durW - 14);
 
-      // Member count (middle-left)
       const cntX = durX + durW + 24;
       ctx.direction = 'rtl';
       ctx.textAlign = 'left';
@@ -2207,7 +2136,6 @@ export async function renderTempVoiceRoomCardPng(
   drawRoundedRect(ctx, 0, 0, W, H, 30);
   ctx.clip();
 
-  // Deep obsidian base + cosmic background
   ctx.fillStyle = '#05070E';
   ctx.fillRect(0, 0, W, H);
 
@@ -2222,7 +2150,6 @@ export async function renderTempVoiceRoomCardPng(
     ctx.restore();
   }
 
-  // Soft dark vignette for crisp text readability
   const scrim = ctx.createLinearGradient(0, 0, 0, H);
   scrim.addColorStop(0, 'rgba(6, 9, 18, 0.62)');
   scrim.addColorStop(0.42, 'rgba(6, 10, 19, 0.78)');
@@ -2237,7 +2164,6 @@ export async function renderTempVoiceRoomCardPng(
       : '#4F8BFF';
   const secondaryAccent = room.hidden ? '#94A3B8' : '#34D399';
 
-  // Dual ambient glows
   const auraRight = ctx.createRadialGradient(W - 140, 110, 18, W - 140, 110, 460);
   auraRight.addColorStop(0, hexToRgba(primaryAccent, 0.28));
   auraRight.addColorStop(0.55, hexToRgba(primaryAccent, 0.08));
@@ -2251,7 +2177,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillStyle = auraLeft;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle top sheen line inside frame
   const topHighlight = ctx.createLinearGradient(padX, 0, W - padX, 0);
   topHighlight.addColorStop(0, 'rgba(255,255,255,0)');
   topHighlight.addColorStop(0.5, hexToRgba(primaryAccent, 0.75));
@@ -2259,7 +2184,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillStyle = topHighlight;
   ctx.fillRect(padX, 0, W - padX * 2, 3);
 
-  // Outer brushed-silver frame
   drawRoundedRect(ctx, 1.5, 1.5, W - 3, H - 3, 29);
   const borderGrad = ctx.createLinearGradient(0, 0, W, H);
   borderGrad.addColorStop(0, 'rgba(226, 232, 240, 0.44)');
@@ -2269,7 +2193,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.strokeStyle = borderGrad;
   ctx.stroke();
 
-  // Top-left live badge + resend indicator
   const badgeW = 198;
   const badgeH = 40;
   drawRoundedRect(ctx, padX, 30, badgeW, badgeH, 20);
@@ -2288,7 +2211,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillText('لوحة الروم الحية', padX + badgeW - 18, 51);
   ctx.restore();
 
-  // Small pill under top-left badge showing 2-minute auto-resend
   drawRoundedRect(ctx, padX, 80, 198, 28, 14);
   ctx.fillStyle = 'rgba(10, 15, 28, 0.65)';
   ctx.fill();
@@ -2304,26 +2226,22 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillText('تُجدَّد كل دقيقة تلقائياً', padX + 99, 95);
   ctx.restore();
 
-  // Header right: Double-ring Owner Avatar + Room Name + Owner Line + Live Status Pills
   const ownerImg = await fetchRemoteImageSafe(opts.ownerAvatarUrl);
   const avCx = W - padX - 52;
   const avCy = 104;
   const avR = 48;
 
   ctx.save();
-  // Soft outer aura ring
   ctx.beginPath();
   ctx.arc(avCx, avCy, avR + 9, 0, Math.PI * 2);
   ctx.lineWidth = 1.4;
   ctx.strokeStyle = hexToRgba(primaryAccent, 0.3);
   ctx.stroke();
-  // Primary border ring
   ctx.beginPath();
   ctx.arc(avCx, avCy, avR + 4, 0, Math.PI * 2);
   ctx.lineWidth = 2.6;
   ctx.strokeStyle = primaryAccent;
   ctx.stroke();
-  // Inner fill
   ctx.beginPath();
   ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
   ctx.fillStyle = '#0D1424';
@@ -2360,7 +2278,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.fillText(ownerSub, headerTextX, 114, W - 400);
   ctx.restore();
 
-  // Compact status pills directly below owner line (RTL right-to-left)
   const headerPills: Array<{ text: string; color: string }> = [
     {
       text: room.locked ? 'مقفول' : 'مفتوح للجميع',
@@ -2391,7 +2308,6 @@ export async function renderTempVoiceRoomCardPng(
     ctx.strokeStyle = hexToRgba(pill.color, 0.45);
     ctx.stroke();
 
-    // Small status dot on the right inside the pill
     ctx.beginPath();
     ctx.arc(pX + pW - 14, pillY + pillH / 2, 4, 0, Math.PI * 2);
     ctx.fillStyle = pill.color;
@@ -2406,7 +2322,6 @@ export async function renderTempVoiceRoomCardPng(
     pillRightX = pX - 10;
   }
 
-  // Divider
   const divY = 188;
   const divGrad = ctx.createLinearGradient(padX, divY, W - padX, divY);
   divGrad.addColorStop(0, 'rgba(226, 232, 240, 0.06)');
@@ -2419,7 +2334,6 @@ export async function renderTempVoiceRoomCardPng(
   ctx.strokeStyle = divGrad;
   ctx.stroke();
 
-  // 4-Box Live Telemetry Row
   const statsY = 208;
   const statsH = 104;
   const statsGap = 16;
@@ -2466,7 +2380,6 @@ export async function renderTempVoiceRoomCardPng(
     ctx.strokeStyle = hexToRgba(item.accent, 0.38);
     ctx.stroke();
 
-    // Right accent pill bar
     drawRoundedRect(ctx, x + statW - 7, statsY + 20, 4, statsH - 40, 2);
     ctx.fillStyle = item.accent;
     ctx.fill();
@@ -2491,7 +2404,6 @@ export async function renderTempVoiceRoomCardPng(
     ctx.restore();
   }
 
-  // Helper to draw clean section headers matching the 3 rows underneath
   const drawSectionLabel = (label: string, hint: string, y: number, dotColor: string) => {
     ctx.save();
     ctx.beginPath();
@@ -2513,7 +2425,6 @@ export async function renderTempVoiceRoomCardPng(
     ctx.restore();
   };
 
-  // Helper to render a refined tool tile
   const drawToolTile = (
     x: number,
     y: number,
@@ -2564,14 +2475,12 @@ export async function renderTempVoiceRoomCardPng(
   const gapX = 16;
   const col3W = Math.floor((W - padX * 2 - gapX * 2) / 3);
 
-  // SECTION 1: Quick Buttons (each action directly above its opposite!)
   const sec1LabelY = 336;
   drawSectionLabel('الأزرار السريعة · كل زر وضده تحته مباشرة', 'تحكم فوري بضغطة واحدة', sec1LabelY, '#34D399');
 
   const s1Row1Y = 358;
   const s1RowH = 74;
   const s1Row2Y = s1Row1Y + s1RowH + 10;
-  // Column 1 (Rightmost): قفل الروم -> فتح الروم
   const col1X = W - padX - col3W;
   drawToolTile(col1X, s1Row1Y, col3W, s1RowH, {
     id: 'lock',
@@ -2586,7 +2495,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#34D399',
   }, room.locked);
 
-  // Column 2 (Middle): إخفاء الروم -> إظهار الروم
   const col2X = W - padX - col3W * 2 - gapX;
   drawToolTile(col2X, s1Row1Y, col3W, s1RowH, {
     id: 'hide',
@@ -2601,7 +2509,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#60A5FA',
   }, room.hidden);
 
-  // Column 3 (Leftmost): حذف الروم
   const col3X = padX;
   drawToolTile(col3X, s1Row1Y, col3W, s1RowH * 2 + 10, {
     id: 'delete',
@@ -2610,7 +2517,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#F87171',
   }, true);
 
-  // SECTION 2: Room Settings Select Menu (4 columns: pairs stacked vertically)
   const sec2LabelY = 544;
   drawSectionLabel('قائمة إعدادات الروم والرتبة · كل خيار وضده تحته', 'تُفتح من القائمة المنسدلة الأولى', sec2LabelY, '#60A5FA');
   const col4Gap = 14;
@@ -2619,7 +2525,6 @@ export async function renderTempVoiceRoomCardPng(
   const s2RowH = 74;
   const s2Row2Y = s2Row1Y + s2RowH + 10;
 
-  // Col 1: تحديد رتبة الروم -> إلغاء تقييد الرتبة
   const s2c1 = W - padX - col4W;
   drawToolTile(s2c1, s2Row1Y, col4W, s2RowH, {
     id: 'role',
@@ -2634,7 +2539,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#34D399',
   }, false);
 
-  // Col 2: قفل شات الروم -> فتح شات الروم
   const s2c2 = W - padX - col4W * 2 - col4Gap;
   drawToolTile(s2c2, s2Row1Y, col4W, s2RowH, {
     id: 'lock',
@@ -2649,7 +2553,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#34D399',
   }, false);
 
-  // Col 3: تغيير الاسم -> حد الأعضاء
   const s2c3 = W - padX - col4W * 3 - col4Gap * 2;
   drawToolTile(s2c3, s2Row1Y, col4W, s2RowH, {
     id: 'rename',
@@ -2664,7 +2567,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#60A5FA',
   }, false);
 
-  // Col 4: نقل الملكية
   const s2c4 = padX;
   drawToolTile(s2c4, s2Row1Y, col4W, s2RowH * 2 + 10, {
     id: 'transfer',
@@ -2673,14 +2575,12 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#FBBF24',
   }, false);
 
-  // SECTION 3: Members Select Menu (3 columns: pairs stacked vertically)
   const sec3LabelY = 758;
   drawSectionLabel('قائمة إدارة الأعضاء والصوت · كل إجراء وضده تحته', 'تُفتح من القائمة المنسدلة الثانية', sec3LabelY, '#F87171');
   const s3Row1Y = 780;
   const s3RowH = 82;
   const s3Row2Y = s3Row1Y + s3RowH + 10;
 
-  // Col 1: ميوت عضو -> فك الميوت
   drawToolTile(col1X, s3Row1Y, col3W, s3RowH, {
     id: 'mute',
     title: 'ميوت عضو',
@@ -2694,7 +2594,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#34D399',
   }, false);
 
-  // Col 2: بلاك لست -> السماح للعضو
   drawToolTile(col2X, s3Row1Y, col3W, s3RowH, {
     id: 'ban',
     title: 'بلاك لست (حظر)',
@@ -2708,7 +2607,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#34D399',
   }, false);
 
-  // Col 3: طرد عضو
   drawToolTile(col3X, s3Row1Y, col3W, s3RowH * 2 + 10, {
     id: 'kick',
     title: 'طرد عضو',
@@ -2716,7 +2614,6 @@ export async function renderTempVoiceRoomCardPng(
     accent: '#FB923C',
   }, false);
 
-  // Footer
   const guildLabel = opts.guildName ? `${opts.guildName} · ` : '';
   ctx.save();
   ctx.direction = 'rtl';
@@ -2733,6 +2630,4 @@ export async function renderTempVoiceRoomCardPng(
 
   return canvas.toBuffer('image/png');
 }
-
-
 

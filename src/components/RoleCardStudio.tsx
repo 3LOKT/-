@@ -90,7 +90,6 @@ export function RoleCardStudio({
           setColorPreview((await res.json()) as ParsedColorResult);
         }
       } catch {
-        // Ignore transient preview errors
       }
     }, 150);
     return () => window.clearTimeout(timer);
@@ -166,7 +165,6 @@ export function RoleCardStudio({
 
   return (
     <div className="space-y-6">
-      {/* Command Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div>
           <h2 className="text-lg font-semibold text-[#F8FAFC]">
@@ -190,9 +188,7 @@ export function RoleCardStudio({
         </div>
       </div>
 
-      {/* Simulated Discord Message Frame */}
       <div className="rounded-2xl border border-white/[0.09] bg-[#0B0F17] p-5 sm:p-6">
-        {/* User trigger line */}
         <div className="mb-4 flex items-center gap-3 text-sm text-[#94A3B8]">
           <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#131A29] text-xs font-semibold text-[#E2E8F0]">
             {role.ownerDisplayName.slice(0, 1)}
@@ -204,7 +200,6 @@ export function RoleCardStudio({
           </code>
         </div>
 
-        {/* Bot reply with rendered PNG */}
         <div className="space-y-4">
           <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#06080D]">
             <img
@@ -215,7 +210,6 @@ export function RoleCardStudio({
             />
           </div>
 
-          {/* Interactive VIP Discord ActionRows (Buttons side-by-side) */}
           <div className="space-y-2.5 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -310,7 +304,6 @@ export function RoleCardStudio({
         </div>
       )}
 
-      {/* Interactive Modal corresponding to clicked VIP button */}
       {activeDialog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
@@ -414,7 +407,6 @@ export function RoleCardStudio({
                   )}
                 </div>
 
-                {/* Live Parsed Color Preview */}
                 {colorPreview && (
                   <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#06080D] px-4 py-3">
                     <div className="flex items-center gap-3">
